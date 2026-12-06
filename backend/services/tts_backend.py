@@ -3042,7 +3042,8 @@ class MLXAudioBackend(TTSBackend):
     gpu_compat = ("mps", "cpu")
     # generate() seeds mlx's RNG from the request's seed.
     supports_generation_seed = True
-    cloning_model_keys = ("csm", "qwen3-tts-base")
+    # voxcpm2: mlx-audio VoxCPM2 clones from ref_audio (mode 4 in its generate()).
+    cloning_model_keys = ("csm", "qwen3-tts-base", "voxcpm2")
 
     @classmethod
     def cloning_model_labels(cls) -> tuple[str, ...]:
