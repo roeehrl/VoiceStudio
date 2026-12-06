@@ -176,7 +176,8 @@ def start(eval_id: str, studio: runtime.Studio) -> dict:
     return load(eval_id)
 
 
-async def _render(cand: dict, text: str, *, language, reference: dict, settings: dict):
+async def _render(cand: dict, text: str, *, language, reference: dict, settings: dict,
+                  dataset_id: str = ""):
     """One take straight from the engine: no mastering, no history entry."""
     from api.routers.openai_compat import _resolve_engine
     from services.engine_memory import evict_other_tts_engines
@@ -186,10 +187,16 @@ async def _render(cand: dict, text: str, *, language, reference: dict, settings:
     backend = _resolve_engine(cand["engine_id"])
     await evict_other_tts_engines(cand["engine_id"])
     mode = cand["conditioning"]
+    # An engine that only takes a short reference gets one cut at a sentence end.
+    limit = getattr(backend, "max_ref_seconds", None)
+    if limit and reference["seconds"] > limit:
+        reference = await asyncio.to_thread(datasets.reference, dataset_id, float(limit)) or reference
+    # Some engines cannot clone without the words of the reference clip.
+    needs_text = mode == "transcript" or getattr(backend, "requires_ref_text", False)
     kwargs = {
         "language": language,
         "ref_audio": None if mode == "none" else reference["path"],
-        "ref_text": reference["text"] if mode == "transcript" else None,
+        "ref_text": reference["text"] if needs_text and mode != "none" else None,
         "instruct": None,
         "num_step": settings["num_step"],
         "guidance_scale": settings["guidance_scale"],
@@ -209,6 +216,12 @@ async def _render(cand: dict, text: str, *, language, reference: dict, settings:
     started = time.time()
     wav, sr = await run_on_gpu_pool_guarded(
         generate, what="Voice evaluation", timeout=generate_timeout_s(text, engine=backend))
+    identity = getattr(backend, "built_identity", None)
+    try:
+        # Engines that host several models say which one actually spoke.
+        cand["model"] = str(identity() or "") or None if callable(identity) else None
+    except Exception:  # noqa: BLE001 - a label detail, never worth failing a take
+        cand["model"] = None
     if hasattr(wav, "detach"):
         wav = wav.detach().cpu().float().numpy()
     wav = np.asarray(wav, dtype=np.float32)
@@ -269,7 +282,7 @@ async def _evaluate(eval_id: str, job: runtime.Job, studio: runtime.Studio) -> N
 
     def save(**extra) -> None:
         fresh = store.read_json(_doc_path(eval_id)) or doc
-        fresh.update(takes=takes, **extra)
+        fresh.update(takes=takes, candidates=cands, **extra)
         store.write_json(_doc_path(eval_id), fresh)
 
     job.progress("measure_speaker", 0, total, "")
@@ -289,7 +302,8 @@ async def _evaluate(eval_id: str, job: runtime.Job, studio: runtime.Studio) -> N
                 take = {"candidate": cand["id"], "line": index, "file": name}
                 try:
                     wav, sr, spent = await _render(
-                        cand, line["text"], language=doc.get("language"), reference=reference, settings=settings)
+                        cand, line["text"], language=doc.get("language"), reference=reference, settings=settings,
+                        dataset_id=doc["dataset_id"])
                     await asyncio.to_thread(audio.write_wav, folder / "takes" / name, wav, sr)
                     take.update(sample_rate=sr, render_seconds=spent)
                     heard = await studio.transcribe(folder / "takes" / name, doc.get("language"))

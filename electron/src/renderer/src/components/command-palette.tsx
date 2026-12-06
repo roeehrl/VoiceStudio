@@ -32,6 +32,7 @@ import {
   HomeIcon,
   LayersIcon,
   LibraryIcon,
+  GraduationCapIcon,
   MicIcon,
   MoonIcon,
   PhoneCallIcon,
@@ -120,6 +121,14 @@ export function CommandPalette() {
       group: workspaceGroup,
       icon: AudioLinesIcon,
       run: () => navigate({ to: '/clone' }),
+    },
+    {
+      id: 'train',
+      label: t('training.nav'),
+      keywords: [t('training.tab_train'), 'train', 'fine-tune', 'lora', 'dataset'],
+      group: workspaceGroup,
+      icon: GraduationCapIcon,
+      run: () => navigate({ to: '/train' }),
     },
     {
       id: 'stories',

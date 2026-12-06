@@ -56,7 +56,7 @@ def emit(kind: str, payload: dict[str, Any] | None = None) -> None:
     scheduling into the running event loop.
 
     ``kind`` is one of: projects, profiles, dub_history, export_history,
-    generation_history, model_status, glossary.
+    generation_history, model_status, glossary, training.
     """
     event = {
         "kind": kind,

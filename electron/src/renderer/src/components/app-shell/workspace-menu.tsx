@@ -4,6 +4,7 @@ import { Link, useRouterState } from '@tanstack/react-router';
 import {
   AudioLinesIcon,
   FingerprintIcon,
+  GraduationCapIcon,
   BookOpenIcon,
   FolderIcon,
   WrenchIcon,
@@ -26,6 +27,7 @@ import './workspace-menu.css';
 type Destination = readonly [
   to:
     | '/clone'
+    | '/train'
     | '/stories'
     | '/audiobook'
     | '/projects'
@@ -49,6 +51,7 @@ const voiceDestinations: Destination[] = [
   ['/clone', 'nav.clone_short', FingerprintIcon, openSaved],
   ['/design', 'designWorkspace.title', WandSparklesIcon],
   ['/personas', 'nav.saved', UsersRoundIcon, openSaved],
+  ['/train', 'training.nav', GraduationCapIcon],
   ['/gallery', 'nav.gallery', LibraryIcon],
 ];
 const storyDestinations: Destination[] = [
@@ -76,6 +79,7 @@ const iconMotion: Record<Destination[0], string> = {
   '/clone': 'pulse',
   '/design': 'tilt',
   '/personas': 'nudge',
+  '/train': 'lift',
   '/gallery': 'lift',
   '/stories': 'wave',
   '/audiobook': 'tilt',

@@ -4,6 +4,7 @@ export const ROUTES = Object.freeze([
   '/clone',
   '/design',
   '/personas',
+  '/train',
   '/gallery',
   '/transcriptions',
   '/calls',

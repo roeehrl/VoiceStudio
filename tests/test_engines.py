@@ -680,14 +680,17 @@ def test_mlx_audio_generate_auto_language_skips_lang_code_entirely(language, mod
     assert "lang_code" not in seen_kwargs
 
 
-def test_mlx_audio_voxcpm2_8bit_resamples_48k_and_does_not_claim_cloning():
-    # The curated 8-bit VoxCPM2 emits 48 kHz; the adapter's rate is 24 kHz, so
-    # the audio must be resampled rather than played back at double length.
+def test_mlx_audio_voxcpm2_8bit_keeps_48k_and_clones():
+    # The curated 8-bit VoxCPM2 emits 48 kHz and clones from a reference clip.
+    # Loading it sets the adapter's rate to 48 kHz, so the audio is passed
+    # through at full quality instead of being halved to the 24 kHz the other
+    # models use.
     backend = tts_backend.MLXAudioBackend()
     backend._model_id = backend.CURATED_MODELS["voxcpm2"]
     backend._ensure_loaded = lambda: None
+    backend._sr = 48000  # what _ensure_loaded sets for this model
     assert backend._model_id == "mlx-community/VoxCPM2-8bit"
-    assert backend.supports_cloning is False
+    assert backend.supports_cloning is True
     seen = {}
 
     def _fake_generate(**kw):
@@ -697,7 +700,7 @@ def test_mlx_audio_voxcpm2_8bit_resamples_48k_and_does_not_claim_cloning():
     backend._model = types.SimpleNamespace(generate=_fake_generate)
     wav = backend.generate("hello", language="th")
     assert seen["lang_code"] == "th"
-    assert wav.shape[-1] == 2400
+    assert wav.shape[-1] == 4800
 
 
 @pytest.mark.parametrize("language, expected", [("German", "german"), ("de", "german"), ("pt-BR", "portuguese"), ("Chinese", "chinese")])

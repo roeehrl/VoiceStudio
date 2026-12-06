@@ -8,15 +8,11 @@ restart.
 """
 from __future__ import annotations
 
-import os
-import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-from services.voice_training import store
-
-READY_MARKER = ".voicestudio_trainer_ready"
+from services.voice_training.environment import READY_MARKER, Environment, SetupStep
 
 
 @dataclass(frozen=True)
@@ -57,16 +53,7 @@ class Launch:
     total_steps: int = 0
 
 
-@dataclass(frozen=True)
-class SetupStep:
-    label: str
-    argv: tuple[str, ...] = ()
-    env: tuple[tuple[str, str], ...] = ()
-    #: A step that isn't a command: called with the trainer's home folder.
-    action: Any = None
-
-
-class Trainer:
+class Trainer(Environment):
     id: str = ""
     #: The studio engine that speaks with this trainer's checkpoints.
     engine_id: str = ""
@@ -83,47 +70,6 @@ class Trainer:
     min_minutes: float = 5.0
     recommended_minutes: float = 30.0
     params: tuple[Param, ...] = ()
-    #: Bumped when the setup recipe changes, so an older folder is set up again.
-    recipe: str = "1"
-
-    # -- environment -------------------------------------------------------
-
-    @property
-    def env_var(self) -> str:
-        return f"OMNIVOICE_TRAINER_{self.id.upper().replace('-', '_')}_DIR"
-
-    def home(self) -> Path:
-        """The trainer's folder: an existing one named by the env var, else ours."""
-        override = os.environ.get(self.env_var, "").strip()
-        return Path(override) if override else store.section("envs") / self.id
-
-    def managed(self) -> bool:
-        return not os.environ.get(self.env_var, "").strip()
-
-    def python(self) -> Path:
-        venv = self.home() / ".venv"
-        return venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
-
-    def ready(self) -> tuple[bool, str]:
-        if not self.python().is_file():
-            return False, "Not set up yet."
-        if self.managed():
-            marker = store.read_json(self.home() / READY_MARKER, {})
-            if marker.get("recipe") != self.recipe:
-                return False, "Set up for an older version; set it up again."
-        missing = self.missing_files()
-        if missing:
-            return False, f"Missing {missing} in {self.home()}."
-        return True, "Ready."
-
-    def missing_files(self) -> str:
-        return ""
-
-    def setup_steps(self) -> list[SetupStep]:
-        raise NotImplementedError
-
-    def after_setup(self) -> None:
-        """Called once setup succeeded, e.g. to let the studio's engine use this folder."""
 
     # -- a run -------------------------------------------------------------
 
@@ -173,3 +119,6 @@ class Trainer:
             "managed": self.managed(),
             "home": str(self.home()),
         }
+
+
+__all__ = ["READY_MARKER", "Environment", "Launch", "Param", "SetupStep", "Trainer"]

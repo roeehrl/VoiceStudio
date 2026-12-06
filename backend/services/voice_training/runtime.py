@@ -125,7 +125,7 @@ def _notify() -> None:
     try:
         from core.event_bus import emit  # type: ignore[import-not-found]
 
-        emit("training.changed")
+        emit("training")
     except Exception:  # noqa: BLE001 - a missing event bus only costs a refresh
         pass
 

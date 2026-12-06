@@ -52,6 +52,7 @@ const SettingsPage = lazyRouteComponent(
   () => import('@/features/settings/settings-page'),
   'SettingsPage',
 );
+const TrainPage = lazyRouteComponent(() => import('@/features/train/train-page'), 'TrainPage');
 const ProPage = lazyRouteComponent(() => import('@/features/pro/pro-page'), 'ProPage');
 
 export const rootRoute = createRootRoute({ component: AppShell });
@@ -157,6 +158,11 @@ export const workflowsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/workflows',
   component: WorkflowsPage,
+});
+export const trainRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/train',
+  component: TrainPage,
 });
 export const toolsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -298,6 +304,7 @@ export const routeTree = rootRoute.addChildren([
   pronunciationRoute,
   mediaRoute,
   toolsRoute,
+  trainRoute,
   callsRoute,
   workflowsRoute,
   integrationsRoute,

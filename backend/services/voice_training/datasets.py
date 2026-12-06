@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import random
 import re
 import shutil
@@ -362,6 +361,9 @@ def _pick_reference(folder: Path, entry: dict, segments: list[dict],
     return {
         "audio": "reference.wav", "file": entry["stem"], "start": round(start, 2), "end": round(end, 2),
         "seconds": round(end - start, 2), "text": " ".join(s["text"].strip() for s in chosen),
+        # Where each sentence ends inside reference.wav, so an engine that takes
+        # only a short reference gets a cut at a sentence end with matching text.
+        "parts": [{"end": round(min(end, s["end"]) - start, 2), "text": s["text"].strip()} for s in chosen],
     }
 
 
@@ -533,13 +535,36 @@ def rows_for(dataset_id: str, role: str) -> list[dict]:
     ]
 
 
-def reference(dataset_id: str) -> Optional[dict]:
+def reference(dataset_id: str, max_seconds: Optional[float] = None) -> Optional[dict]:
+    """The dataset's reference clip and its text.
+
+    With *max_seconds*, a shorter version for engines that accept only a short
+    reference: whole sentences from the start, cut where the last one ends, so
+    the audio and the text still say the same thing.
+    """
     doc = load(dataset_id)
     ref = doc.get("reference")
     if not ref:
         return None
-    path = base(dataset_id) / ref["audio"]
-    return {**ref, "path": str(path)} if path.is_file() else None
+    folder = base(dataset_id)
+    path = folder / ref["audio"]
+    if not path.is_file():
+        return None
+    full = {**ref, "path": str(path)}
+    parts = ref.get("parts") or []
+    if not max_seconds or ref["seconds"] <= max_seconds or len(parts) < 2:
+        return full
+    kept = [part for part in parts if part["end"] <= max_seconds] or parts[:1]
+    if len(kept) == len(parts):
+        return full
+    short = folder / f"reference_{int(round(max_seconds * 10))}.wav"
+    if not short.is_file() or short.stat().st_mtime < path.stat().st_mtime:
+        y, sr = audio.read_mono(path)
+        cut = audio.quietest(audio.frame_db(y, sr), kept[-1]["end"], -0.05, 0.25, len(y) / sr)
+        audio.write_wav(short, y[: int(cut * sr)], sr)
+    y, sr = audio.read_mono(short)
+    return {**full, "audio": short.name, "path": str(short), "seconds": round(len(y) / sr, 2),
+            "text": " ".join(part["text"] for part in kept), "parts": kept}
 
 
 def clip_path(dataset_id: str, name: str) -> Path:

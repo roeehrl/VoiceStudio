@@ -20471,6 +20471,87 @@
     ]
    }
   },
+  "/training/engines/{engine_id}/setup": {
+   "post": {
+    "description": "Download and install an add-on engine into its own environment (several GB).",
+    "operationId": "setup_engine_training_engines__engine_id__setup_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "engine_id",
+      "required": true,
+      "schema": {
+       "title": "Engine Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Setup Engine",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/engines/{engine_id}/setup/cancel": {
+   "post": {
+    "operationId": "cancel_engine_setup_training_engines__engine_id__setup_cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "engine_id",
+      "required": true,
+      "schema": {
+       "title": "Engine Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel Engine Setup",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
   "/training/evaluations": {
    "post": {
     "description": "Create an evaluation and, unless ``start`` is false, begin it.",

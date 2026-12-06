@@ -4171,6 +4171,13 @@ _LAZY_REGISTRY: dict[str, tuple[str, str]] = {
 }
 
 
+# Add-on cloning engines, each set up on request into its own environment
+# (engines/extra). The table is import-free, so reading it here is safe.
+from engines.extra.registry import LAZY as _EXTRA_ENGINES  # noqa: E402
+
+_LAZY_REGISTRY.update(_EXTRA_ENGINES)
+
+
 class _LazyRegistry(dict):
     """A dict that resolves selected keys via a deferred import.
 

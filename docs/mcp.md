@@ -16,6 +16,12 @@ start once VoiceStudio is open.
 | `design_voice` | Creates a **design** profile from a matching description and returns its `profile_id` for `generate_speech`. Its stable, fixed-seed identity sample renders while saving, or on first use if the engine is not ready. Descriptions mapping to no attribute are refused. |
 | `transcribe` | audio (base64, or an `audio_path` under the base path) → text (646 languages). |
 | `list_voices` / `list_personalities` / `list_languages` | enumerate what's available. |
+| `list_voice_training` | Trainers, datasets, training runs (with checkpoints), evaluations and trained voices. See [voice training](voice-training.md). |
+| `create_training_dataset` / `add_training_recording` / `prepare_training_dataset` | Build a dataset from many recordings of one speaker: create it (stating whose voice it is), add recordings with optional timed transcripts, then cut and check the clips. |
+| `start_voice_training` / `stop_voice_training` | Start a training run on a prepared dataset, or stop one (it saves a checkpoint and can be continued). A run takes tens of minutes and most of the machine's memory. |
+| `evaluate_voices` | Read the same held-out sentences with several engines and checkpoints and score each against the real speaker. |
+| `get_training_status` | Progress and results of a run, a dataset preparation or an evaluation. |
+| `attach_trained_voice` | Make a voice profile speak with a checkpoint; `generate_speech` then uses it. |
 | `check_health` | backend status + active GPU device. |
 
 `list_voices`, `list_personalities`, `transcribe`, and `check_health` return

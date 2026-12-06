@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from services.voice_training import datasets, runtime, store
+from services.voice_training import datasets, environment, runtime, store
 from services.voice_training.trainers import all_trainers, get_trainer
 
 LIVE = ("starting", "running", "stopping")
@@ -376,19 +376,11 @@ def _thin(points: list, limit: int) -> list:
 # -- setting up a trainer's environment ------------------------------------------
 
 def setup_key(trainer_id: str) -> str:
-    return f"setup:{trainer_id}"
-
-
-def _setup_path(trainer) -> Path:
-    return store.section("envs") / f"{trainer.id}.setup.json"
+    return environment.setup_key(trainer_id)
 
 
 def trainer_info(trainer) -> dict:
-    info = trainer.describe()
-    info["setup"] = runtime.settle((store.read_json(_setup_path(trainer), {}) or {}).get("state"),
-                                   setup_key(trainer.id))
-    info["setup_log"] = store.tail(store.section("envs") / f"{trainer.id}.setup.log", 1500) \
-        if info["setup"].get("status") in ("running", "failed") else ""
+    info = {**trainer.describe(), **environment.setup_info(trainer)}
     try:
         from services.tts_backend import get_backend_class
 
@@ -403,66 +395,7 @@ def trainers_info() -> list[dict]:
     return [trainer_info(t) for t in all_trainers()]
 
 
-def _find_uv() -> Optional[str]:
-    try:
-        from services.sidecar_install import _locate_uv
-
-        found = _locate_uv()
-        if found:
-            return found
-    except Exception:  # noqa: BLE001
-        pass
-    for candidate in (Path.home() / ".local/bin/uv", Path("/opt/homebrew/bin/uv"), Path("/usr/local/bin/uv")):
-        if candidate.is_file():
-            return str(candidate)
-    return shutil.which("uv")
-
-
 def start_setup(trainer_id: str) -> dict:
     trainer = get_trainer(trainer_id)
-    if not trainer.managed():
-        raise RuntimeError(
-            f"{trainer.display_name} uses the folder set in {trainer.env_var}; set it up there by hand."
-        )
-    steps = trainer.setup_steps()
-    log_path = store.section("envs") / f"{trainer.id}.setup.log"
-
-    async def work(job: runtime.Job) -> None:
-        home = trainer.home()
-        home.mkdir(parents=True, exist_ok=True)
-        (home / ".voicestudio_trainer_ready").unlink(missing_ok=True)
-        log_path.write_text("", encoding="utf-8")
-        uv = _find_uv()
-        for i, step in enumerate(steps):
-            job.progress(step.label, i, len(steps), step.label)
-            with open(log_path, "ab") as log:
-                log.write(f"\n== {step.label}\n".encode())
-            if step.action is not None:
-                await asyncio.to_thread(step.action, home)
-                continue
-            if "{uv}" in step.argv and not uv:
-                raise RuntimeError("uv is needed to set up a trainer. Install it from https://docs.astral.sh/uv/ and try again.")
-            argv = [uv if part == "{uv}" else part for part in step.argv]
-            with open(log_path, "ab") as log:
-                proc = await asyncio.create_subprocess_exec(
-                    *argv, cwd=str(home), env={**os.environ, **dict(step.env)},
-                    stdin=asyncio.subprocess.DEVNULL, stdout=log, stderr=asyncio.subprocess.STDOUT,
-                )
-                try:
-                    while True:
-                        try:
-                            code = await asyncio.wait_for(proc.wait(), timeout=2.0)
-                            break
-                        except asyncio.TimeoutError:
-                            job.check()
-                except BaseException:
-                    if proc.returncode is None:
-                        proc.kill()
-                    raise
-            if code != 0:
-                last = store.tail(log_path, 400).splitlines()
-                raise RuntimeError(f"{step.label} failed: {last[-1] if last else f'exit code {code}'}")
-        await asyncio.to_thread(trainer.after_setup)
-
-    runtime.start(setup_key(trainer.id), _setup_path(trainer), work)
+    environment.start_setup(trainer)
     return trainer_info(trainer)

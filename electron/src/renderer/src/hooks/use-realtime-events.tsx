@@ -8,6 +8,7 @@ import { isBackendReachable } from '@shared/utils/backendStage';
 
 const EVENT_QUERY_KEYS: Readonly<Record<string, readonly QueryKey[]>> = {
   projects: [['projects']],
+  training: [['training']],
   profiles: [queryKeys.profiles],
   dub_history: [['dub-history']],
   export_history: [['export-history']],

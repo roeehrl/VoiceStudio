@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from api.dependencies import require_admin
-from services.voice_training import datasets, evaluation, runs, runtime, scoring, voices
+from services.voice_training import datasets, environment, evaluation, runs, runtime, scoring, voices
 from services.voice_training.trainers import get_trainer
 
 router = APIRouter(
@@ -76,6 +76,7 @@ def overview():
     voice_ok, voice_note = scoring.SpeakerScorer.available()
     return {
         "trainers": runs.trainers_info(),
+        "engines": _addon_engines(),
         "datasets": [_dataset_summary(d) for d in datasets.list_all()],
         "runs": [_run_summary(r) for r in runs.list_all()],
         "evaluations": evaluation.list_all(),
@@ -84,6 +85,31 @@ def overview():
         "consent_bases": list(datasets.CONSENT_BASES),
         "conditioning": list(voices.CONDITIONING),
     }
+
+
+def _addon_engines() -> list[dict]:
+    """Cloning engines that are set up on request (engines/extra)."""
+    from engines.extra.base import all_recipes
+
+    return [recipe.describe() for recipe in all_recipes()]
+
+
+@router.post("/engines/{engine_id}/setup")
+async def setup_engine(engine_id: str):
+    """Download and install an add-on engine into its own environment (several GB)."""
+    from engines.extra.base import get_recipe
+
+    recipe = _guard(get_recipe, engine_id)
+    _guard(environment.start_setup, recipe)
+    return recipe.describe()
+
+
+@router.post("/engines/{engine_id}/setup/cancel")
+def cancel_engine_setup(engine_id: str):
+    from engines.extra.base import get_recipe
+
+    _guard(get_recipe, engine_id)
+    return {"cancelled": runtime.cancel(environment.setup_key(engine_id))}
 
 
 @router.post("/trainers/{trainer_id}/setup")

@@ -174,8 +174,6 @@ def test_prepare_again_reuses_checked_clips(lab):
 
 
 def test_reference_window_can_be_chosen(lab):
-    from services.voice_training import datasets
-
     dataset_id = _make_dataset(lab, lines=6)
     doc = _prepare(dataset_id, FakeStudio(), {"reference": {"file": "c.wav", "start": 6.9, "end": 18.6},
                                               "verify_text": False})
@@ -475,7 +473,7 @@ def test_an_evaluation_scores_each_candidate_against_the_speaker(lab, monkeypatc
     _prepare(dataset_id, FakeStudio())
     rendered = []
 
-    async def fake_render(cand, text, *, language, reference, settings):
+    async def fake_render(cand, text, *, language, reference, settings, **_):
         rendered.append((cand["id"], cand["conditioning"], bool(reference["path"])))
         if cand["engine_id"] == "omnivoice" and len(rendered) % 2:
             raise RuntimeError("engine fell over")
@@ -594,3 +592,266 @@ def test_api_is_admin_only_from_another_machine(client, monkeypatch):
     assert remote.post("/training/datasets", json={"name": "x", "consent_basis": "own_voice"}).status_code == 403
     assert remote.post("/training/trainers/voxcpm2-lora/setup").status_code == 403
     assert remote.post("/training/runs", json={"dataset_id": "a", "trainer_id": "b"}).status_code == 403
+
+
+def test_mcp_offers_the_training_tools():
+    pytest.importorskip("mcp")
+    from mcp_server import create_mcp_server
+
+    names = {t.name for t in asyncio.run(create_mcp_server().list_tools())}
+    assert {"list_voice_training", "create_training_dataset", "add_training_recording",
+            "prepare_training_dataset", "start_voice_training", "get_training_status",
+            "stop_voice_training", "evaluate_voices", "attach_trained_voice"} <= names
+
+
+def test_mcp_training_tools_call_the_api(client):
+    pytest.importorskip("mcp")
+    from mcp_server import create_mcp_server
+
+    server = create_mcp_server(client.app)
+
+    async def call(name, args):
+        result = await server.call_tool(name, args)
+        content = result[0] if isinstance(result, tuple) else result
+        return json.loads(content[0].text)
+
+    async def go():
+        made = await call("create_training_dataset", {
+            "name": "Agent set", "language": "he", "consent_basis": "speaker_permission"})
+        refused = await call("create_training_dataset", {"name": "x", "language": "he", "consent_basis": "?"})
+        listed = await call("list_voice_training", {})
+        status = await call("get_training_status", {"dataset_id": made["id"]})
+        both = await call("get_training_status", {"dataset_id": made["id"], "run_id": "r"})
+        missing = await call("get_training_status", {"run_id": "run_nope"})
+        return made, refused, listed, status, both, missing
+
+    made, refused, listed, status, both, missing = asyncio.run(go())
+    assert made["id"].startswith("ds_") and "error" in refused
+    assert [d["id"] for d in listed["datasets"]] == [made["id"]]
+    assert status["state"]["status"] == "empty"
+    assert "error" in both and "error" in missing
+
+
+# -- add-on engines -----------------------------------------------------------
+
+_TONE_SIDECAR = '''
+import sys
+sys.path.insert(0, {kit_dir!r})
+import kit
+
+
+def load(progress):
+    progress(50)
+    return {{"loads": 1}}
+
+
+def synthesize(model, msg):
+    import numpy as np
+    seconds = 0.01 * len(msg["text"])
+    t = np.arange(int(22050 * seconds)) / 22050
+    hz = 330.0 if msg.get("ref_audio") else 220.0
+    return (0.4 * np.sin(2 * np.pi * hz * t)).astype("float32"), 22050
+
+
+sys.exit(kit.serve("tone", 16000, load, synthesize))
+'''
+
+
+def _stand_in_python(path: Path) -> None:
+    """A venv "python" that is really this interpreter, with its packages."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+    path.chmod(0o755)
+
+
+pytestmark_posix = pytest.mark.skipif(sys.platform == "win32", reason="uses a shell stand-in for the venv python")
+
+
+@pytest.fixture
+def tone_engine(lab, monkeypatch):
+    """A real add-on engine whose "model" is a sine wave, run by this interpreter."""
+    from engines.extra import registry
+    from engines.extra.base import ExtraBackend, Recipe
+    from services.voice_training.environment import READY_MARKER
+
+    class ToneRecipe(Recipe):
+        id = "tone"
+        display_name = "Tone"
+        summary = "A sine wave."
+        license = "MIT"
+        download_gb = 0.1
+
+        def setup_steps(self):
+            return [self.mark_ready()]
+
+    recipe = ToneRecipe()
+    script = lab / "tone_main.py"
+    kit_dir = str(Path(registry.__file__).resolve().parent)
+    script.write_text(_TONE_SIDECAR.format(kit_dir=kit_dir), encoding="utf-8")
+
+    class ToneBackend(ExtraBackend):
+        id = "tone"
+        display_name = "Tone"
+        _DEFAULT_SAMPLE_RATE = 16000
+
+        @classmethod
+        def sidecar_script(cls):
+            return script
+
+    ToneBackend.recipe = recipe
+    module = type(sys)("tone_engine_module")
+    module.ToneBackend = ToneBackend
+    monkeypatch.setitem(sys.modules, "tone_engine_module", module)
+    monkeypatch.setitem(registry.LAZY, "tone", ("tone_engine_module", "ToneBackend"))
+    from services import tts_backend
+
+    monkeypatch.setitem(tts_backend._LAZY_REGISTRY, "tone", ("tone_engine_module", "ToneBackend"))
+    yield recipe, ToneBackend, READY_MARKER
+    dict.pop(tts_backend._REGISTRY, "tone", None)
+
+
+@pytestmark_posix
+def test_addon_engine_is_unavailable_until_set_up_then_speaks(tone_engine):
+    from services import tts_backend
+
+    recipe, backend_cls, marker = tone_engine
+    assert tts_backend.get_backend_class("tone") is backend_cls
+    ok, why = backend_cls.is_available()
+    assert not ok and "Not set up" in why
+
+    # What "Set up" leaves behind: a venv and the ready marker.
+    _stand_in_python(recipe.python())
+    assert not backend_cls.is_available()[0]  # a venv alone is not enough
+    (recipe.home() / marker).write_text(json.dumps({"recipe": recipe.recipe}), encoding="utf-8")
+    assert backend_cls.is_available() == (True, "ready")
+
+    engine = backend_cls()
+    try:
+        wav = engine.generate("hello there", language="en", seed=3)
+        assert wav.shape[0] == 1 and abs(wav.shape[1] - int(16000 * 0.11)) <= 2
+        assert 0.3 < float(wav.abs().max()) <= 0.41
+        again = engine.generate("hello there", language="en", seed=3)  # the model stays loaded
+        assert again.shape == wav.shape
+    finally:
+        engine.shutdown()
+
+
+@pytestmark_posix
+def test_addon_engine_setup_runs_through_the_api(client, monkeypatch):
+    from engines.extra import registry
+    from engines.extra.base import ExtraBackend, Recipe
+
+    class NoteRecipe(Recipe):
+        id = "note"
+        display_name = "Note"
+        summary = "Writes a note."
+        license = "MIT"
+        non_commercial = True
+
+        def setup_steps(self):
+            from services.voice_training.environment import SetupStep
+
+            return [
+                SetupStep("Write a note", argv=(sys.executable, "-c", "open('note.txt', 'w').write('hi')")),
+                SetupStep("Make the environment", action=lambda home: _stand_in_python(home / ".venv/bin/python")),
+                self.mark_ready(),
+            ]
+
+    class NoteBackend(ExtraBackend):
+        id = "note"
+        display_name = "Note"
+        recipe = NoteRecipe()
+
+    module = type(sys)("note_engine_module")
+    module.NoteBackend = NoteBackend
+    monkeypatch.setitem(sys.modules, "note_engine_module", module)
+    monkeypatch.setitem(registry.LAZY, "note", ("note_engine_module", "NoteBackend"))
+
+    listed = {e["id"]: e for e in client.get("/training/overview").json()["engines"]}
+    assert listed["note"]["ready"] is False and listed["note"]["non_commercial"] is True
+    assert client.post("/training/engines/nope/setup").status_code == 404
+
+    async def go():
+        import httpx
+
+        from services.voice_training import runtime
+        from services.voice_training.environment import setup_key
+
+        transport = httpx.ASGITransport(app=client.app, client=("127.0.0.1", 50000))
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as c:
+            started = (await c.post("/training/engines/note/setup")).json()
+            for _ in range(200):
+                if not runtime.is_active(setup_key("note")):
+                    break
+                await asyncio.sleep(0.05)
+            return started, (await c.get("/training/overview")).json()
+
+    started, over = asyncio.run(go())
+    assert started["setup"]["status"] in ("queued", "running", "done")
+    done = {e["id"]: e for e in over["engines"]}["note"]
+    assert done["ready"] is True and done["setup"]["status"] == "done"
+    assert (Path(done["home"]) / "note.txt").read_text() == "hi"
+    assert NoteBackend.is_available() == (True, "ready")
+
+
+def test_addon_engines_are_registered_with_their_recipes():
+    from engines.extra.base import all_recipes
+    from services import tts_backend
+
+    recipes = {recipe.id: recipe for recipe in all_recipes()}
+    assert {"chatterbox", "f5-hebrew"} <= set(recipes)
+    for engine_id, recipe in recipes.items():
+        cls = tts_backend.get_backend_class(engine_id)
+        assert cls.id == engine_id and cls.recipe is recipe
+        assert cls.sidecar_script().is_file()
+        ok, why = cls.is_available()
+        assert not ok and "Set it up" in why
+        steps = recipe.setup_steps()
+        assert steps[0].argv[:2] == ("{uv}", "venv") and steps[-1].action is not None
+        # Every package and model is pinned or named exactly; nothing floats.
+        install = next(step for step in steps if "pip" in step.argv)
+        assert any("==" in part or "@" in part for part in install.argv)
+        assert recipe.env_var == f"OMNIVOICE_ENGINE_{engine_id.upper().replace('-', '_')}_DIR"
+    f5 = tts_backend.get_backend_class("f5-hebrew")
+    assert f5.requires_ref_text and f5.max_ref_seconds == 11.0 and f5().supported_languages == ["he"]
+    assert recipes["f5-hebrew"].non_commercial and not recipes["chatterbox"].non_commercial
+
+
+def test_hebrew_helpers_split_and_join():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend" / "engines" / "extra"))
+    try:
+        import hebrew
+    finally:
+        sys.path.pop(0)
+
+    assert hebrew.is_hebrew("שלום world") and not hebrew.is_hebrew("hello")
+    assert hebrew.PHONIKUD_MARKS.sub("", "שָׁ֫לוֹ|ם") == "שָׁלוֹם"
+    pieces = hebrew.sentences("One. Two is here! " + "word " * 40 + "end, and more. Last?", 60)
+    assert all(len(piece) <= 60 for piece in pieces) and pieces[0] == "One. Two is here!"
+    assert " ".join(pieces).replace(",", "").split() == (
+        "One. Two is here! " + "word " * 40 + "end and more. Last?").split()
+    joined = hebrew.join([np.ones(100, dtype=np.float32), np.ones(50, dtype=np.float32)], 1000, gap_s=0.1)
+    assert joined.shape == (250,) and float(joined[100:200].max()) == 0.0
+
+
+def test_short_reference_is_cut_at_a_sentence_end(lab):
+    from services.voice_training import audio, datasets
+
+    dataset_id = _make_dataset(lab, lines=6)
+    doc = _prepare(dataset_id, FakeStudio(), {"reference": {"file": "c.wav", "start": 6.9, "end": 18.6},
+                                              "verify_text": False})
+    ref = datasets.reference(dataset_id)
+    assert len(ref["parts"]) == 2 and ref["parts"][-1]["end"] <= ref["seconds"] + 0.01
+    assert datasets.reference(dataset_id, max_seconds=999) == ref
+
+    limit = ref["parts"][0]["end"] + 0.5
+    short = datasets.reference(dataset_id, max_seconds=limit)
+    assert short["audio"] != "reference.wav" and Path(short["path"]).is_file()
+    assert short["text"] == ref["parts"][0]["text"]
+    assert ref["text"].startswith(short["text"]) and short["seconds"] <= limit
+    y, sr = audio.read_mono(short["path"])
+    assert abs(len(y) / sr - short["seconds"]) < 0.02
+    # Shorter than the first sentence: the first sentence is still returned whole.
+    tiny = datasets.reference(dataset_id, max_seconds=0.5)
+    assert tiny["text"] == ref["parts"][0]["text"]
+    assert doc["reference"]["parts"] == ref["parts"]

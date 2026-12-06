@@ -354,6 +354,8 @@ POST /training/datasets
 POST /training/datasets/{dataset_id}/cancel
 POST /training/datasets/{dataset_id}/files
 POST /training/datasets/{dataset_id}/prepare
+POST /training/engines/{engine_id}/setup
+POST /training/engines/{engine_id}/setup/cancel
 POST /training/evaluations
 POST /training/evaluations/{eval_id}/cancel
 POST /training/evaluations/{eval_id}/start

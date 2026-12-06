@@ -1029,6 +1029,277 @@ def create_mcp_server(app=None):
             "unmatched": ignored_words,
         })
 
+    # ── Voice training (services/voice_training) ────────────────────────
+    # Long work never blocks a tool call: a tool starts it and returns ids;
+    # get_training_status reports progress.
+
+    async def _training(method: str, path: str, *, body: dict | None = None,
+                        files: list | None = None, timeout: float = 120) -> str:
+        """One call to the /training API, as the JSON string a tool returns."""
+        import httpx
+        try:
+            async with _client(timeout) as c:
+                if files is not None:
+                    r = await c.post(path, files=files)
+                elif method == "GET":
+                    r = await c.get(path)
+                elif method == "DELETE":
+                    r = await c.delete(path)
+                else:
+                    r = await c.post(path, json=body or {})
+            if r.status_code >= 400:
+                return json.dumps({"error": _backend_error_detail(r)
+                                   or _public_error_text(r.text) or f"HTTP {r.status_code}"})
+            return json.dumps(r.json(), ensure_ascii=False)
+        except (httpx.HTTPError, ValueError) as exc:
+            return _request_failure(exc)
+
+    @mcp.tool()
+    async def list_voice_training() -> str:
+        """List everything about voice training on this server.
+
+        Voice training fine-tunes an engine on many recordings of one speaker,
+        which gets closer to the speaker than cloning from a single clip.
+
+        Returns:
+            JSON with `trainers` and add-on `engines` (each with `ready`; one
+            that is not ready is set up from the Train voice page, because it
+            installs software on the server), `datasets`, `runs`
+            (with progress and finished `checkpoints`), `evaluations`
+            (with per-candidate `summary` scores) and `voices` (profiles
+            that speak with a checkpoint).
+        """
+        return await _training("GET", "/training/overview")
+
+    @mcp.tool()
+    async def create_training_dataset(
+        name: str, language: str, consent_basis: str, speaker: str = "",
+    ) -> str:
+        """Create an empty dataset for one speaker's recordings.
+
+        Only for a voice the user owns or has the speaker's permission to
+        train. Ask the user which it is; never assume.
+
+        Args:
+            name: A name for the dataset.
+            language: Language of the recordings as an ISO code (e.g. 'he').
+            consent_basis: 'own_voice' or 'speaker_permission'.
+            speaker: The speaker's name (optional).
+
+        Returns:
+            JSON with the dataset's `id`.
+        """
+        return await _training("POST", "/training/datasets", body={
+            "name": name, "language": language, "consent_basis": consent_basis, "speaker": speaker})
+
+    @mcp.tool()
+    async def add_training_recording(
+        dataset_id: str,
+        audio_path: str | None = None,
+        audio_base64: str | None = None,
+        transcript_json: str | None = None,
+        filename: str | None = None,
+    ) -> str:
+        """Add one recording to a dataset, optionally with its timed transcript.
+
+        Pass exactly one of audio_path or audio_base64. Without a transcript
+        the server transcribes the recording when the dataset is prepared.
+
+        Args:
+            dataset_id: The dataset to add to.
+            audio_path: Path under OMNIVOICE_MCP_BASE_PATH (preferred: the
+                audio never enters the context).
+            audio_base64: Base64-encoded audio.
+            transcript_json: Timed transcript as JSON: a list of
+                {"start", "end", "text"} (seconds), or {"segments": [...]}.
+            filename: Name to store the recording under; defaults to the
+                path's file name. Recordings sort by name, and by default the
+                first one is held out for evaluation.
+
+        Returns:
+            JSON with `added`, `rejected` (with reasons) and the `dataset`.
+        """
+        raw, err = _read_input_audio(audio_base64, audio_path, label="audio_base64")
+        if err:
+            return json.dumps({"error": err})
+        name = os.path.basename(filename or audio_path or "") or f"recording{_sniff_audio_ext(raw)}"
+        if not os.path.splitext(name)[1]:
+            name += _sniff_audio_ext(raw)
+        files = [("files", (name, raw, "application/octet-stream"))]
+        if transcript_json:
+            files.append(("files", (os.path.splitext(name)[0] + ".json",
+                                    transcript_json.encode("utf-8"), "application/json")))
+        return await _training("POST", f"/training/datasets/{dataset_id}/files", files=files, timeout=600)
+
+    @mcp.tool()
+    async def prepare_training_dataset(
+        dataset_id: str,
+        holdout_files: list[str] | None = None,
+        reference_file: str | None = None,
+        reference_start: float | None = None,
+        reference_end: float | None = None,
+        verify_text: bool = True,
+    ) -> str:
+        """Cut a dataset into checked clips and set aside its held-out part.
+
+        Runs in the background; poll get_training_status(dataset_id=...).
+        Held-out recordings are never trained on: they provide the reference
+        clip and what trained voices are scored against.
+
+        Args:
+            dataset_id: The dataset to prepare.
+            holdout_files: Recordings to hold out (default: the first one).
+            reference_file: Recording to take the reference clip from; with
+                reference_start/reference_end (seconds) the exact stretch.
+            reference_start: Start of the reference stretch.
+            reference_end: End of the reference stretch.
+            verify_text: Transcribe every clip again and drop the ones whose
+                audio and text disagree (slower, safer).
+
+        Returns:
+            JSON with the dataset and its job `state`.
+        """
+        options: dict = {"verify_text": verify_text}
+        if holdout_files is not None:
+            options["holdout_files"] = holdout_files
+        if reference_file and reference_start is not None and reference_end is not None:
+            options["reference"] = {"file": reference_file, "start": reference_start, "end": reference_end}
+        return await _training("POST", f"/training/datasets/{dataset_id}/prepare", body=options)
+
+    @mcp.tool()
+    async def start_voice_training(
+        dataset_id: str,
+        trainer_id: str = "voxcpm2-lora",
+        name: str = "",
+        epochs: int | None = None,
+    ) -> str:
+        """Start a training run on a prepared dataset.
+
+        Training takes tens of minutes and most of the machine's memory;
+        other models on the host can be squeezed out while it runs. Only
+        start it when the user asked for it. One run at a time.
+
+        Args:
+            dataset_id: A dataset whose state is 'done'.
+            trainer_id: A ready trainer from list_voice_training.
+            name: A name for the run (optional).
+            epochs: Passes over the recordings (trainer default if omitted).
+
+        Returns:
+            JSON with the run's `id`, its `plan` (steps, estimated seconds)
+            and `state`. Poll get_training_status(run_id=...).
+        """
+        return await _training("POST", "/training/runs", body={
+            "dataset_id": dataset_id, "trainer_id": trainer_id, "name": name,
+            "params": {"epochs": epochs} if epochs else None})
+
+    @mcp.tool()
+    async def get_training_status(
+        run_id: str | None = None,
+        dataset_id: str | None = None,
+        evaluation_id: str | None = None,
+    ) -> str:
+        """Progress of a training run, a dataset preparation or an evaluation.
+
+        Pass exactly one id.
+
+        Returns:
+            JSON. A run has `state`, `progress` (step, total_steps,
+            eta_seconds, last_loss) and `checkpoints`. A dataset has `state`
+            and, once prepared, `stats`. An evaluation has `state`,
+            `summary` (per candidate: `voice` similarity to the real
+            speaker, `match` of the words heard back, pitch, pace) and
+            `real` (how the speaker scores against themself: the ceiling).
+        """
+        given = [x for x in (run_id, dataset_id, evaluation_id) if x]
+        if len(given) != 1:
+            return json.dumps({"error": "pass exactly one of run_id, dataset_id, evaluation_id"})
+        if run_id:
+            raw = await _training("GET", f"/training/runs/{run_id}")
+            try:
+                doc = json.loads(raw)
+            except ValueError:
+                return raw
+            for bulky in ("losses", "log_tail"):
+                doc.pop(bulky, None)
+            return json.dumps(doc, ensure_ascii=False)
+        if dataset_id:
+            return await _training("GET", f"/training/datasets/{dataset_id}")
+        return await _training("GET", f"/training/evaluations/{evaluation_id}")
+
+    @mcp.tool()
+    async def stop_voice_training(run_id: str) -> str:
+        """Stop a training run. It saves a checkpoint first and can be continued.
+
+        Returns:
+            JSON with the run's new `state`.
+        """
+        return await _training("POST", f"/training/runs/{run_id}/stop")
+
+    @mcp.tool()
+    async def evaluate_voices(
+        dataset_id: str,
+        candidates: list[dict],
+        lines: list[str] | None = None,
+        line_count: int = 6,
+        name: str = "",
+    ) -> str:
+        """Compare engines and trained checkpoints on the same lines.
+
+        Every candidate reads the same lines with the dataset's held-out
+        reference clip; each take is scored against the real speaker. Runs
+        in the background; poll get_training_status(evaluation_id=...).
+
+        Args:
+            dataset_id: A prepared dataset.
+            candidates: Each either {"engine_id": "..."} (the engine as it
+                is) or {"run_id": "...", "checkpoint": "..."} (a trained
+                checkpoint). Optional "conditioning": 'reference' (default),
+                'transcript' (reference clip and its transcript) or, for a
+                checkpoint, 'none'. Optional "label".
+            lines: Lines to read. Default: sentences the speaker really said
+                in the held-out part, so takes can be compared with them.
+            line_count: How many held-out sentences to use (1-12).
+            name: A name for the evaluation (optional).
+
+        Returns:
+            JSON with the evaluation's `id` and `state`.
+        """
+        return await _training("POST", "/training/evaluations", body={
+            "dataset_id": dataset_id, "candidates": candidates, "lines": lines,
+            "line_count": line_count, "name": name})
+
+    @mcp.tool()
+    async def attach_trained_voice(
+        run_id: str,
+        checkpoint: str,
+        profile_id: str | None = None,
+        new_profile_name: str | None = None,
+        conditioning: str = "reference",
+    ) -> str:
+        """Make a voice profile speak with a trained checkpoint.
+
+        From then on generate_speech with that profile uses the checkpoint,
+        on the engine it was trained for.
+
+        Args:
+            run_id: The training run.
+            checkpoint: One of the run's `checkpoints` names.
+            profile_id: An existing voice profile, or omit and pass
+                new_profile_name to create one from the dataset's reference
+                clip.
+            new_profile_name: Name for a new profile.
+            conditioning: What the engine gets besides the checkpoint:
+                'reference' (the clip), 'transcript' (clip and transcript)
+                or 'none'. Use what scored best in an evaluation.
+
+        Returns:
+            JSON describing the trained voice, including `profile_id`.
+        """
+        return await _training("POST", "/training/voices", body={
+            "run_id": run_id, "checkpoint": checkpoint, "profile_id": profile_id,
+            "new_profile_name": new_profile_name, "conditioning": conditioning}, timeout=300)
+
     return mcp
 
 
