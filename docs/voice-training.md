@@ -106,7 +106,7 @@ Set `OMNIVOICE_ENGINE_<ID>_DIR` to use a folder you manage yourself instead.
 
 In `backend/engines/extra/`: `<name>.py` holds a `Recipe` (the setup steps: create the
 environment, install pinned packages, download the model) and an `ExtraBackend` subclass (name,
-languages, sample rate, reference limits); `<name>_main.py` holds two functions, `load` and
+languages, sample rate, reference limits); `sidecar/<name>_main.py` holds two functions, `load` and
 `synthesize`, and hands them to `kit.serve`, which speaks the studio's sidecar protocol. List the
 pair in `registry.py`. `tests/test_voice_training.py` runs a sine-wave engine through the same path.
 

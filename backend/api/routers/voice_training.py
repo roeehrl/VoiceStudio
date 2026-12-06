@@ -32,8 +32,12 @@ _CHUNK = 1024 * 1024
 
 def _guard(fn, *args, **kwargs):
     """Run a service call, turning its plain exceptions into HTTP errors."""
+    from services.model_acceptance import ModelLicenceNotAccepted
+
     try:
         return fn(*args, **kwargs)
+    except ModelLicenceNotAccepted:
+        raise  # the app's own handler answers 403 with the models, and the client opens the dialog
     except KeyError:
         raise HTTPException(status_code=404, detail="Not found") from None
     except ValueError as exc:
@@ -296,7 +300,7 @@ async def create_evaluation(body: _EvalBody, request: Request):
     if body.start:
         try:
             return _guard(evaluation.start, doc["id"], runtime.Studio(request.app))
-        except HTTPException:
+        except Exception:
             evaluation.delete(doc["id"])
             raise
     return doc

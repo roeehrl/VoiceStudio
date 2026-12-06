@@ -9,13 +9,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from engines.extra import hebrew
+from engines.extra.sidecar import hebrew
 from engines.extra.base import ExtraBackend, Recipe
 from services.voice_training.environment import SetupStep
 
 WEIGHTS = "Yzamari/f5tts-hebrew-v2"
 WEIGHTS_REVISION = "d6f8a458923b9811d55571d628d41a4828168f77"
-_FETCH = str(Path(__file__).resolve().parent / "fetch.py")
+_FETCH = str(Path(__file__).resolve().parent / "sidecar" / "fetch.py")
 
 
 class F5HebrewRecipe(Recipe):
@@ -30,7 +30,7 @@ class F5HebrewRecipe(Recipe):
     recipe = "1"
 
     def missing_files(self) -> str:
-        from engines.extra.hebrew import MODEL_FILE
+        from engines.extra.sidecar.hebrew import MODEL_FILE
 
         for name in ("model/model.safetensors", "model/vocab.txt", f"phonikud/{MODEL_FILE}"):
             if not (self.home() / name).is_file():

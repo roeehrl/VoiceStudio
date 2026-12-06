@@ -162,12 +162,36 @@ def create(*, dataset_id: str, name: str, candidates: list, lines: Optional[list
     return doc
 
 
+def _check_licences(doc: dict) -> None:
+    """Refuse to start while a candidate's model licence is not accepted.
+
+    Raised here, before any take, so the app shows its licence dialog once
+    instead of every take failing with the same message.
+    """
+    from services.model_acceptance import ModelLicenceNotAccepted
+    from services.tts_backend import ensure_engine_licence, get_backend_class
+
+    missing: dict[str, dict] = {}
+    for cand in doc.get("candidates") or []:
+        try:
+            ensure_engine_licence(get_backend_class(cand["engine_id"]))
+        except ModelLicenceNotAccepted as exc:
+            if not exc.models:
+                raise
+            missing.update({m["repo_id"]: m for m in exc.models})
+        except (KeyError, ValueError):
+            continue  # an engine that has gone missing fails its own takes, with its own message
+    if missing:
+        raise ModelLicenceNotAccepted(list(missing.values()))
+
+
 def start(eval_id: str, studio: runtime.Studio) -> dict:
     from services.voice_training import runs
 
     if runs.active():
         raise RuntimeError("A training run is using the machine. Wait for it, or stop it.")
-    load(eval_id)
+    doc = load(eval_id)
+    _check_licences(doc)
 
     async def work(job: runtime.Job) -> None:
         await _evaluate(eval_id, job, studio)

@@ -3968,7 +3968,7 @@
       "notes": "Licence identifier is upstream model-card metadata, not verified permission for this distribution. Component terms and attribution text require review. Adds vowel marks to Hebrew text before the add-on engines speak it. Built on a DictaBERT model whose terms were not reviewed.",
       "runtime_revision": "b806189fe1fc0085b1012b7560ffb5e8ecfd72a2",
       "runtime_pin_scope": "external",
-      "runtime_pin_source": "backend/engines/extra/hebrew.py",
+      "runtime_pin_source": "backend/engines/extra/sidecar/hebrew.py",
       "component_closure": "incomplete",
       "commercial_inference": "unknown",
       "commercial_outputs": "unknown",

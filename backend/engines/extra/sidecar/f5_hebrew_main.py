@@ -7,7 +7,7 @@ from pathlib import Path
 
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# This folder is first on the import path because the script is run by file name.
 import hebrew  # noqa: E402
 import kit  # noqa: E402
 

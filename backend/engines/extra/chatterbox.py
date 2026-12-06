@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from engines.extra import hebrew
+from engines.extra.sidecar import hebrew
 from engines.extra.base import ExtraBackend, Recipe
 from services.voice_training.environment import SetupStep
 
@@ -16,7 +16,7 @@ from services.voice_training.environment import SetupStep
 SOURCE = "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git@ab55923c27757c90cfcc407baa57dc25a7d25217"
 MODEL_FILES = ("ve.pt", "t3_mtl23ls_v3.safetensors", "s3gen.pt",
                "grapheme_mtl_merged_expanded_v1.json", "conds.pt", "Cangjie5_TC.json")
-_FETCH = str(Path(__file__).resolve().parent / "fetch.py")
+_FETCH = str(Path(__file__).resolve().parent / "sidecar" / "fetch.py")
 
 
 class ChatterboxRecipe(Recipe):
@@ -30,7 +30,7 @@ class ChatterboxRecipe(Recipe):
     recipe = "1"
 
     def missing_files(self) -> str:
-        from engines.extra.hebrew import MODEL_FILE
+        from engines.extra.sidecar.hebrew import MODEL_FILE
 
         return "" if (self.home() / "phonikud" / MODEL_FILE).is_file() else f"phonikud/{MODEL_FILE}"
 

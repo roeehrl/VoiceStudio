@@ -115,6 +115,8 @@ def settle(state: Optional[dict], key: str) -> dict:
 
 def _plain(exc: BaseException) -> str:
     detail = getattr(exc, "detail", None)
+    if callable(detail):  # ModelLicenceNotAccepted.detail() is a method
+        detail = None
     if isinstance(detail, dict):
         detail = detail.get("message") or detail.get("detail") or str(detail)
     text = str(detail or exc).strip() or type(exc).__name__

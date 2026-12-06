@@ -7,8 +7,8 @@ it appears in the engine list, speaks saved voices, and can be a candidate in a
 voice comparison.
 
 To add one: write ``<name>.py`` with a :class:`Recipe` subclass and a
-:class:`ExtraBackend` subclass, ``<name>_main.py`` with ``load`` and
-``synthesize`` (see ``kit.py``), and list the pair in ``registry.py``.
+:class:`ExtraBackend` subclass, ``sidecar/<name>_main.py`` with ``load`` and
+``synthesize`` (see ``sidecar/kit.py``), and list the pair in ``registry.py``.
 """
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ class ExtraBackend(SubprocessBackend):
 
     @classmethod
     def sidecar_script(cls) -> Path:
-        return Path(__file__).resolve().parent / cls.sidecar
+        return Path(__file__).resolve().parent / "sidecar" / cls.sidecar
 
     @classmethod
     def sidecar_python_hint(cls) -> Optional[Path]:

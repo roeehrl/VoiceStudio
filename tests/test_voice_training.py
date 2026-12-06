@@ -624,6 +624,34 @@ def test_api_starts_an_evaluation_from_a_request(client, monkeypatch):
     assert done["summary"][0]["takes"] == 2
 
 
+def test_api_asks_for_a_licence_before_a_comparison_starts(client, monkeypatch):
+    """An unaccepted model licence answers 403 with the models, as generation does, and leaves nothing behind."""
+    from services import tts_backend
+    from services.model_acceptance import ModelLicenceNotAccepted
+    from services.voice_training import evaluation, runtime
+
+    dataset_id = _make_dataset(None)
+    _prepare(dataset_id, FakeStudio())
+    gated = {"repo_id": "someone/gated-voice", "license": "cc-by-nc-4.0", "category": "noncommercial",
+             "fingerprint": "v2:abc"}
+
+    def refuse(cls):
+        if cls.id == "voxcpm2":
+            raise ModelLicenceNotAccepted([gated])
+
+    monkeypatch.setattr(tts_backend, "ensure_engine_licence", refuse)
+    monkeypatch.setattr(runtime, "Studio", lambda app: FakeStudio())
+    body = {"dataset_id": dataset_id, "line_count": 2,
+            "candidates": [{"engine_id": "omnivoice"}, {"engine_id": "voxcpm2"}]}
+    answer = client.post("/training/evaluations", json=body)
+    assert answer.status_code == 403
+    assert answer.json()["detail"]["code"] == "model_licence_required"
+    assert answer.json()["detail"]["models"] == [gated]
+    assert evaluation.list_all() == []
+    # A job that fails on a licence reads as a sentence, not as a Python object.
+    assert runtime._plain(ModelLicenceNotAccepted([gated])).startswith("Licence not accepted for someone/gated-voice")
+
+
 def test_api_is_admin_only_from_another_machine(client, monkeypatch):
     from fastapi.testclient import TestClient
 
@@ -727,7 +755,7 @@ def tone_engine(lab, monkeypatch):
 
     recipe = ToneRecipe()
     script = lab / "tone_main.py"
-    kit_dir = str(Path(registry.__file__).resolve().parent)
+    kit_dir = str(Path(registry.__file__).resolve().parent / "sidecar")
     script.write_text(_TONE_SIDECAR.format(kit_dir=kit_dir), encoding="utf-8")
 
     class ToneBackend(ExtraBackend):
@@ -858,8 +886,23 @@ def test_addon_engines_are_registered_with_their_recipes():
     assert recipes["f5-hebrew"].non_commercial and not recipes["chatterbox"].non_commercial
 
 
+def test_engine_scripts_cannot_shadow_the_packages_they_import():
+    """Python puts a script's folder first on its import path. An engine script next to
+    ``chatterbox.py`` would import that file instead of the installed ``chatterbox`` package."""
+    from engines.extra import registry
+    from services import tts_backend
+
+    scripts = Path(registry.__file__).resolve().parent / "sidecar"
+    beside = {p.stem for p in scripts.glob("*.py")}
+    for engine_id, (module, _cls) in registry.LAZY.items():
+        backend = tts_backend.get_backend_class(engine_id)
+        assert backend.sidecar_script().parent == scripts and backend.sidecar_script().is_file()
+        assert module.rsplit(".", 1)[-1] not in beside
+    assert beside == {"__init__", "kit", "hebrew", "fetch", "chatterbox_main", "f5_hebrew_main"}
+
+
 def test_hebrew_helpers_split_and_join():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend" / "engines" / "extra"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend" / "engines" / "extra" / "sidecar"))
     try:
         import hebrew
     finally:
