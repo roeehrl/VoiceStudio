@@ -42,6 +42,10 @@ _TRANSIENT_MARKERS = (
 )
 
 _MODEL = None
+#: The trained voice (LoRA checkpoint folder) the model currently carries.
+_LORA_SHAPE = None
+_LORA_PATH = None
+_LORA_ON = False
 
 # -- wire protocol -----------------------------------------------------------
 
@@ -136,10 +140,43 @@ def _heartbeating(stdout, stage: str):
         thread.join(timeout=_HEARTBEAT_S + 1)
 
 
-def _load_model(stdout):
-    global _MODEL
-    if _MODEL is not None:
+def _lora_shape(adapter_path):
+    """The LoRA layout a checkpoint was trained with (its lora_config.json)."""
+    try:
+        with open(os.path.join(adapter_path, "lora_config.json"), encoding="utf-8") as fh:
+            return json.dumps(json.load(fh).get("lora_config"), sort_keys=True)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"not a VoxCPM LoRA checkpoint: {adapter_path} ({exc})") from exc
+
+
+def _load_model(stdout, adapter_path=None):
+    """The model, with the trained voice at *adapter_path* switched on (or none).
+
+    A plain model has no LoRA layers, so the first trained voice reloads it
+    with them. After that, switching between checkpoints of the same layout,
+    or back to the plain voice, only swaps or disables the small add-on weights.
+    """
+    global _MODEL, _LORA_SHAPE, _LORA_PATH, _LORA_ON
+    shape = _lora_shape(adapter_path) if adapter_path else None
+    if _MODEL is not None and (shape is None or shape == _LORA_SHAPE):
+        if adapter_path is None:
+            if _LORA_ON:
+                _MODEL.set_lora_enabled(False)
+                _LORA_ON = False
+            return _MODEL
+        if adapter_path != _LORA_PATH:
+            _MODEL.load_lora(adapter_path)
+            _LORA_PATH = adapter_path
+        if not _LORA_ON:
+            _MODEL.set_lora_enabled(True)
+            _LORA_ON = True
         return _MODEL
+    if _MODEL is not None:
+        # A checkpoint with another LoRA layout: the layers have to be rebuilt.
+        _MODEL = None
+        import gc  # noqa: PLC0415
+
+        gc.collect()
     _send(stdout, {"op": "progress", "stage": "loading_model", "percent": 0})
     with _heartbeating(stdout, "loading_model"):
         from voxcpm import VoxCPM  # type: ignore[import-not-found]  # noqa: PLC0415
@@ -147,11 +184,22 @@ def _load_model(stdout):
         checkpoint = os.environ.get("OMNIVOICE_VOXCPM_MODEL", "openbmb/VoxCPM2")
         device = _load_device()
         extra = {"device": device} if device else {}
-        _MODEL = _with_retries(
-            lambda: VoxCPM.from_pretrained(
-                checkpoint, load_denoiser=False, optimize=False, **extra
+        if adapter_path:
+            extra["lora_weights_path"] = adapter_path
+        try:
+            _MODEL = _with_retries(
+                lambda: VoxCPM.from_pretrained(
+                    checkpoint, load_denoiser=False, optimize=False, **extra
+                )
             )
-        )
+        except TypeError as exc:
+            if adapter_path and "lora_weights_path" in str(exc):
+                raise RuntimeError(
+                    "This VoxCPM installation is too old to load a trained voice. "
+                    "Reinstall VoxCPM2 from Model Catalogue."
+                ) from exc
+            raise
+    _LORA_SHAPE, _LORA_PATH, _LORA_ON = shape, adapter_path, bool(adapter_path)
     _send(stdout, {"op": "progress", "stage": "loading_model", "percent": 100})
     return _MODEL
 
@@ -324,7 +372,10 @@ def _handle_synthesize(msg: dict, stdout) -> None:
         raise ValueError(
             "ref_audio must be a local file path; URLs are not accepted (local-first)."
         )
-    model = _load_model(stdout)
+    adapter_path = msg.get("adapter_path") or None
+    if adapter_path is not None and not os.path.isdir(str(adapter_path)):
+        raise ValueError(f"adapter_path is not a folder: {adapter_path}")
+    model = _load_model(stdout, str(adapter_path) if adapter_path else None)
     if msg.get("seed") is not None:
         import torch  # noqa: PLC0415
 

@@ -1962,7 +1962,13 @@ async def generate_speech(
         OmniVoiceBackend, _mask_hf_tokens, active_backend_id, get_backend_class,
     )
 
-    engine_id = engine or active_backend_id()
+    engine_id = engine
+    if not engine_id and profile_id:
+        # A trained voice belongs to one engine; without an explicit `engine`
+        # the profile speaks with it rather than with whatever engine is active.
+        from services.voice_training.voices import engine_for_profile
+        engine_id = engine_for_profile(profile_id)
+    engine_id = engine_id or active_backend_id()
     from services.performance_profiles import tts_defaults
 
     sampling_defaults = tts_defaults(engine_id)

@@ -241,6 +241,16 @@ def _lease_render(method):
         if "language" in kwargs:
             from core.language_variants import base_language
             kwargs["language"] = base_language(kwargs["language"])
+        if (
+            method.__name__ == "generate"
+            and getattr(instance, "supports_trained_voices", False)
+            and "adapter_path" not in kwargs
+        ):
+            # A profile with a trained voice: the reference clip names the
+            # profile, and this engine loads that profile's checkpoint. Here,
+            # not in a route, so every caller of the engine gets it.
+            from services.voice_training.voices import engine_kwargs
+            kwargs.update(engine_kwargs(instance.id, kwargs.get("ref_audio")))
         with engine_in_use(instance):
             return method(instance, *args, **kwargs)
     return render
@@ -260,6 +270,10 @@ class TTSBackend(ABC):
             method = cls.__dict__.get(name)
             if method is not None:
                 setattr(cls, name, _lease_render(method))
+
+    #: True when generate() accepts ``adapter_path``: a checkpoint from a
+    #: training run (services/voice_training) loaded on top of the base model.
+    supports_trained_voices: bool = False
 
     #: Unique id for config + UI (e.g. "omnivoice", "voxcpm2").
     id: str = "base"

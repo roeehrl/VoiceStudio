@@ -40,6 +40,8 @@ class VoxCPM2SubprocessBackend(SubprocessBackend):
     """VoxCPM2 in a killable sidecar running the engine's own venv."""
     supports_float_transport = True
     supports_generation_seed = True
+    # The sidecar loads a LoRA checkpoint named by ``adapter_path`` (main.py).
+    supports_trained_voices = True
 
     id = "voxcpm2"
     display_name = "VoxCPM2 (30 langs, studio 48 kHz, voice design)"

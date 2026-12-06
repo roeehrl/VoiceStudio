@@ -691,6 +691,23 @@
     "title": "AutoExtractRequest",
     "type": "object"
    },
+   "Body_add_dataset_files_training_datasets__dataset_id__files_post": {
+    "properties": {
+     "files": {
+      "items": {
+       "contentMediaType": "application/octet-stream",
+       "type": "string"
+      },
+      "title": "Files",
+      "type": "array"
+     }
+    },
+    "required": [
+     "files"
+    ],
+    "title": "Body_add_dataset_files_training_datasets__dataset_id__files_post",
+    "type": "object"
+   },
    "Body_audiobook_cover_audiobook_cover_post": {
     "properties": {
      "cover": {
@@ -5456,6 +5473,127 @@
     "title": "_CudaDeviceBody",
     "type": "object"
    },
+   "_DatasetBody": {
+    "properties": {
+     "consent_basis": {
+      "title": "Consent Basis",
+      "type": "string"
+     },
+     "language": {
+      "anyOf": [
+       {
+        "maxLength": 16,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Language"
+     },
+     "name": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "profile_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile Id"
+     },
+     "speaker": {
+      "default": "",
+      "maxLength": 120,
+      "title": "Speaker",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "consent_basis"
+    ],
+    "title": "_DatasetBody",
+    "type": "object"
+   },
+   "_EvalBody": {
+    "properties": {
+     "candidates": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Candidates",
+      "type": "array"
+     },
+     "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+     },
+     "guidance_scale": {
+      "default": 2.0,
+      "maximum": 10.0,
+      "minimum": 0.0,
+      "title": "Guidance Scale",
+      "type": "number"
+     },
+     "line_count": {
+      "default": 6,
+      "maximum": 12.0,
+      "minimum": 1.0,
+      "title": "Line Count",
+      "type": "integer"
+     },
+     "lines": {
+      "anyOf": [
+       {
+        "items": {},
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lines"
+     },
+     "name": {
+      "default": "",
+      "maxLength": 120,
+      "title": "Name",
+      "type": "string"
+     },
+     "num_step": {
+      "default": 16,
+      "maximum": 64.0,
+      "minimum": 1.0,
+      "title": "Num Step",
+      "type": "integer"
+     },
+     "seed": {
+      "default": 42,
+      "title": "Seed",
+      "type": "integer"
+     },
+     "start": {
+      "default": true,
+      "title": "Start",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "dataset_id",
+     "candidates"
+    ],
+    "title": "_EvalBody",
+    "type": "object"
+   },
    "_GgufResidentBody": {
     "properties": {
      "enabled": {
@@ -5904,6 +6042,47 @@
     "title": "_RefinementBody",
     "type": "object"
    },
+   "_RunBody": {
+    "properties": {
+     "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+     },
+     "name": {
+      "default": "",
+      "maxLength": 120,
+      "title": "Name",
+      "type": "string"
+     },
+     "params": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Params"
+     },
+     "start": {
+      "default": true,
+      "title": "Start",
+      "type": "boolean"
+     },
+     "trainer_id": {
+      "title": "Trainer Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "dataset_id",
+     "trainer_id"
+    ],
+    "title": "_RunBody",
+    "type": "object"
+   },
    "_SayBody": {
     "properties": {
      "text": {
@@ -6129,6 +6308,53 @@
      }
     },
     "title": "_VideoExportBody",
+    "type": "object"
+   },
+   "_VoiceBody": {
+    "properties": {
+     "checkpoint": {
+      "title": "Checkpoint",
+      "type": "string"
+     },
+     "conditioning": {
+      "default": "reference",
+      "title": "Conditioning",
+      "type": "string"
+     },
+     "new_profile_name": {
+      "anyOf": [
+       {
+        "maxLength": 120,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "New Profile Name"
+     },
+     "profile_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile Id"
+     },
+     "run_id": {
+      "title": "Run Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "run_id",
+     "checkpoint"
+    ],
+    "title": "_VoiceBody",
     "type": "object"
    },
    "api__routers__sonitranslate__DubRequest": {
@@ -19800,6 +20026,1094 @@
      }
     },
     "summary": "Analyse Video Context"
+   }
+  },
+  "/training/datasets": {
+   "post": {
+    "description": "Create an empty dataset. ``consent_basis`` records whose voice it is.",
+    "operationId": "create_dataset_training_datasets_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/_DatasetBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Dataset",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/datasets/{dataset_id}": {
+   "delete": {
+    "operationId": "delete_dataset_training_datasets__dataset_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_id",
+      "required": true,
+      "schema": {
+       "title": "Dataset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Dataset",
+    "tags": [
+     "voice-training"
+    ]
+   },
+   "get": {
+    "operationId": "get_dataset_training_datasets__dataset_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_id",
+      "required": true,
+      "schema": {
+       "title": "Dataset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Dataset",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/datasets/{dataset_id}/audio/{name}": {
+   "get": {
+    "description": "One clip, or ``reference.wav``.",
+    "operationId": "dataset_audio_training_datasets__dataset_id__audio__name__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_id",
+      "required": true,
+      "schema": {
+       "title": "Dataset Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Dataset Audio",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/datasets/{dataset_id}/cancel": {
+   "post": {
+    "operationId": "cancel_prepare_training_datasets__dataset_id__cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_id",
+      "required": true,
+      "schema": {
+       "title": "Dataset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel Prepare",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/datasets/{dataset_id}/clips": {
+   "get": {
+    "operationId": "list_clips_training_datasets__dataset_id__clips_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_id",
+      "required": true,
+      "schema": {
+       "title": "Dataset Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "role",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Role"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Clips",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/datasets/{dataset_id}/files": {
+   "post": {
+    "description": "Add recordings, and optionally a timed transcript with the same file name.",
+    "operationId": "add_dataset_files_training_datasets__dataset_id__files_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_id",
+      "required": true,
+      "schema": {
+       "title": "Dataset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_add_dataset_files_training_datasets__dataset_id__files_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Dataset Files",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/datasets/{dataset_id}/files/{stem}": {
+   "delete": {
+    "operationId": "remove_dataset_file_training_datasets__dataset_id__files__stem__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_id",
+      "required": true,
+      "schema": {
+       "title": "Dataset Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "stem",
+      "required": true,
+      "schema": {
+       "title": "Stem",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remove Dataset File",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/datasets/{dataset_id}/prepare": {
+   "post": {
+    "description": "Transcribe, cut, check and split the dataset. Runs in the background.",
+    "operationId": "prepare_dataset_training_datasets__dataset_id__prepare_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_id",
+      "required": true,
+      "schema": {
+       "title": "Dataset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Options"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Prepare Dataset",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/evaluations": {
+   "post": {
+    "description": "Create an evaluation and, unless ``start`` is false, begin it.",
+    "operationId": "create_evaluation_training_evaluations_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/_EvalBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Evaluation",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/evaluations/{eval_id}": {
+   "delete": {
+    "operationId": "delete_evaluation_training_evaluations__eval_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "eval_id",
+      "required": true,
+      "schema": {
+       "title": "Eval Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Evaluation",
+    "tags": [
+     "voice-training"
+    ]
+   },
+   "get": {
+    "operationId": "get_evaluation_training_evaluations__eval_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "eval_id",
+      "required": true,
+      "schema": {
+       "title": "Eval Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Evaluation",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/evaluations/{eval_id}/audio/{name}": {
+   "get": {
+    "operationId": "evaluation_audio_training_evaluations__eval_id__audio__name__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "eval_id",
+      "required": true,
+      "schema": {
+       "title": "Eval Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Evaluation Audio",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/evaluations/{eval_id}/cancel": {
+   "post": {
+    "operationId": "cancel_evaluation_training_evaluations__eval_id__cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "eval_id",
+      "required": true,
+      "schema": {
+       "title": "Eval Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel Evaluation",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/evaluations/{eval_id}/start": {
+   "post": {
+    "description": "Start an evaluation, or continue one: finished takes are kept.",
+    "operationId": "start_evaluation_training_evaluations__eval_id__start_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "eval_id",
+      "required": true,
+      "schema": {
+       "title": "Eval Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Start Evaluation",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/overview": {
+   "get": {
+    "description": "Everything the Train voice page shows at a glance.",
+    "operationId": "overview_training_overview_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Overview",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/runs": {
+   "post": {
+    "description": "Create a training run and, unless ``start`` is false, begin it.",
+    "operationId": "create_run_training_runs_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/_RunBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Run",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/runs/{run_id}": {
+   "delete": {
+    "operationId": "delete_run_training_runs__run_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "title": "Run Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Run",
+    "tags": [
+     "voice-training"
+    ]
+   },
+   "get": {
+    "operationId": "get_run_training_runs__run_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "title": "Run Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Run",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/runs/{run_id}/start": {
+   "post": {
+    "description": "Start a run, or continue one that was stopped, from its last checkpoint.",
+    "operationId": "start_run_training_runs__run_id__start_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "title": "Run Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Start Run",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/runs/{run_id}/stop": {
+   "post": {
+    "operationId": "stop_run_training_runs__run_id__stop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "title": "Run Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Stop Run",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/trainers/{trainer_id}/setup": {
+   "post": {
+    "description": "Download and install a trainer's own environment (several GB).",
+    "operationId": "setup_trainer_training_trainers__trainer_id__setup_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "trainer_id",
+      "required": true,
+      "schema": {
+       "title": "Trainer Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Setup Trainer",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/trainers/{trainer_id}/setup/cancel": {
+   "post": {
+    "operationId": "cancel_setup_training_trainers__trainer_id__setup_cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "trainer_id",
+      "required": true,
+      "schema": {
+       "title": "Trainer Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel Setup",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/voices": {
+   "get": {
+    "operationId": "list_voices_training_voices_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Voices",
+    "tags": [
+     "voice-training"
+    ]
+   },
+   "post": {
+    "description": "Make a voice profile speak with a checkpoint.\n\nWith ``new_profile_name`` the profile is created first, from the dataset's\nheld-out reference clip.",
+    "operationId": "attach_voice_training_voices_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/_VoiceBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Attach Voice",
+    "tags": [
+     "voice-training"
+    ]
+   }
+  },
+  "/training/voices/{profile_id}": {
+   "delete": {
+    "operationId": "detach_voice_training_voices__profile_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "profile_id",
+      "required": true,
+      "schema": {
+       "title": "Profile Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Detach Voice",
+    "tags": [
+     "voice-training"
+    ]
    }
   },
   "/transcribe": {

@@ -84,7 +84,7 @@ def _mutating_route_functions(
 
 @pytest.mark.parametrize(
     "filename",
-    ["mcp_bindings.py", "media_tools.py", "pronunciation.py", "telephony_twilio.py", "settings.py", "system.py"],
+    ["mcp_bindings.py", "media_tools.py", "pronunciation.py", "telephony_twilio.py", "settings.py", "system.py", "voice_training.py"],
 )
 def test_privileged_router_uses_method_aware_admin_guard(filename):
     dependencies = _dependency_names(_router_assignment(_tree(filename)))
