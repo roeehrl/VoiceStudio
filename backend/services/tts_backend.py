@@ -3326,6 +3326,15 @@ class MLXAudioBackend(TTSBackend):
         try:
             yield from self._generate_results_unlocked(text, streaming=streaming, **kw)
         finally:
+            try:
+                # MLX keeps every freed buffer in its cache. A long cloned take
+                # left this process holding 35 GB after it finished; the MLX
+                # transcription path already releases the cache the same way.
+                import mlx.core as mx
+
+                mx.clear_cache()
+            except Exception:  # noqa: BLE001 - releasing memory must not fail a take
+                logger.debug("mlx cache release failed", exc_info=True)
             lock.release()
 
     def _generate_results_unlocked(self, text: str, *, streaming=False, **kw):
