@@ -6,7 +6,7 @@ import os
 
 from services.performance_budget import TIERS as _PERFORMANCE_TIERS
 from services.performance_readiness import inventory_only, package_available, asr_installed
-from services.performance_probe import active_asr_selection, selection_ready
+from services.performance_probe import active_asr_selection, display_only, selection_ready
 from services.performance_selection import selection_snapshot, unchanged_selection
 
 #: TTS engines whose sampling the performance tiers tune: native OmniVoice and
@@ -347,7 +347,9 @@ def profile_state(choice: str | None = None) -> dict:
     )
     diarisation_choices = diarization_runtime.installed_backends()
     tts_engine = active_tts()
-    asr_engine = active_asr_selection()
+    # This only reports state; saving a tier checks again outside this block.
+    with display_only():
+        asr_engine = active_asr_selection()
     translation_engine = str(prefs.get("translation_backend", "argos"))
 
     active_engines = {

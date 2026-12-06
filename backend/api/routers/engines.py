@@ -140,11 +140,16 @@ def _request_install_capability(payload, request):
 
 @router.get("/engines")
 def list_all_engines(request: Request):
-    return {
-        "tts": _request_install_capability(_family_payload("tts", tts_backend), request),
-        "asr": _family_payload("asr", asr_backend),
-        "llm": _family_payload("llm", llm_backend),
-    }
+    from services.performance_probe import display_only
+
+    # The app asks for this list on every start. It only shows state, so a
+    # readiness answer that is being refreshed is good enough to draw it.
+    with display_only():
+        return {
+            "tts": _request_install_capability(_family_payload("tts", tts_backend), request),
+            "asr": _family_payload("asr", asr_backend),
+            "llm": _family_payload("llm", llm_backend),
+        }
 
 
 @router.get("/engines/tts")

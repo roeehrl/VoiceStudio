@@ -119,6 +119,64 @@ def test_readiness_cache_preserves_results_and_expires(monkeypatch, probe, ready
     assert probe.selection_ready("asr", "faster-whisper")
 
 
+def test_a_display_only_caller_gets_the_expired_answer_while_it_refreshes(monkeypatch, probe):
+    """Opening the app must not wait for a probe that has already run once."""
+    import threading
+
+    fake_child(monkeypatch, probe, payload=result(ready=False))
+    clock = [100.0]
+    monkeypatch.setattr(probe.time, "monotonic", lambda: clock[0])
+    with probe.display_only():
+        assert probe._query("asr", "faster-whisper") == json.loads(result(ready=False))
+    clock[0] += 31
+    refreshed = threading.Event()
+    release = threading.Event()
+    spawned = []
+
+    def slow_refresh(family, engine, broken):
+        spawned.append(engine)
+        release.wait(5)
+        refreshed.set()
+        return json.loads(result())
+
+    monkeypatch.setattr(probe, "_run_query", slow_refresh)
+    # The old answer comes back at once, twice, and only one child is started.
+    with probe.display_only():
+        assert probe._query("asr", "faster-whisper")["ready"] is False
+        assert probe._query("asr", "faster-whisper")["ready"] is False
+    release.set()
+    assert refreshed.wait(5)
+    for _ in range(200):
+        if not probe._INFLIGHT:
+            break
+        threading.Event().wait(0.01)
+    assert spawned == ["faster-whisper"]
+    monkeypatch.setattr(probe, "_run_query", lambda *a: pytest.fail("Fresh answer re-probed"))
+    with probe.display_only():
+        assert probe._query("asr", "faster-whisper")["ready"] is True
+
+
+def test_saving_a_selection_never_takes_an_expired_answer(monkeypatch, probe):
+    fake_child(monkeypatch, probe, payload=result(ready=False))
+    clock = [100.0]
+    monkeypatch.setattr(probe.time, "monotonic", lambda: clock[0])
+    assert not probe.selection_ready("asr", "faster-whisper")
+    clock[0] += 31
+    fake_child(monkeypatch, probe, payload=result())
+    assert probe.selection_ready("asr", "faster-whisper")
+
+
+def test_an_answer_older_than_a_day_is_not_shown(monkeypatch, probe):
+    fake_child(monkeypatch, probe, payload=result(ready=False))
+    clock = [100.0]
+    monkeypatch.setattr(probe.time, "monotonic", lambda: clock[0])
+    with probe.display_only():
+        assert probe._query("asr", "faster-whisper")["ready"] is False
+        clock[0] += 24 * 3600 + 1
+        fake_child(monkeypatch, probe, payload=result())
+        assert probe._query("asr", "faster-whisper")["ready"] is True
+
+
 @pytest.mark.parametrize("ready", [True, False, None])
 @pytest.mark.parametrize("change", ["device", "package", "broken", "interpreter"])
 def test_cache_matches_device_packages_and_parent_failures(monkeypatch, probe, tmp_path, change, ready):

@@ -1,5 +1,7 @@
 """Offline, process-contained runtime checks before preset selections are saved."""
 from concurrent.futures import Future
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 import os
 from importlib import metadata
@@ -20,6 +22,25 @@ _CACHE = {}
 _INFLIGHT = {}
 _CACHE_LOCK = threading.Lock()
 _CACHE_SECONDS = 30
+# How long a display-only caller may be handed an expired answer while it refreshes.
+_STALE_SECONDS = 24 * 3600
+_DISPLAY_ONLY = ContextVar("readiness_display_only", default=False)
+
+
+@contextmanager
+def display_only():
+    """Mark the enclosed readiness checks as shown, not acted on.
+
+    Inside, an expired answer for the same device, interpreter and installed
+    packages is returned at once while one child refreshes it, so opening the
+    app never waits for a probe that has already run. Code that saves a
+    selection stays outside and always waits for a current answer.
+    """
+    token = _DISPLAY_ONLY.set(True)
+    try:
+        yield
+    finally:
+        _DISPLAY_ONLY.reset(token)
 _PACKAGES = ("torch", "ctranslate2", "faster-whisper", "whisperx", "transformers",
              "mlx-whisper", "sherpa-onnx", "omnivoice", "kittentts", "argostranslate",
              "rocm-sdk-core", "rocm-sdk-libraries", "rocm-sdk-libraries-custom")
@@ -54,20 +75,35 @@ def _identity(family, engine, broken):
 
 def _query(family, engine):
     """Return a strictly matched child result; crashes and timeouts fail closed."""
+    stale_ok = _DISPLAY_ONLY.get()
     asr = sys.modules.get("services.asr_backend")
     broken = tuple(sorted(getattr(asr, "_DEEP_IMPORT_BROKEN", {})))
     key = _identity(family, engine, broken)
     with _CACHE_LOCK:
         cached = _CACHE.get(key)
-        if cached and time.monotonic() - cached[0] < _CACHE_SECONDS:
+        age = time.monotonic() - cached[0] if cached else None
+        if cached and age < _CACHE_SECONDS:
             return dict(cached[1]) if cached[1] is not None else None
+        stale = cached if stale_ok and cached and age < _STALE_SECONDS else None
         flight = _INFLIGHT.get(key)
         owner = flight is None
         if owner:
             flight = _INFLIGHT[key] = Future()
+    if stale is not None:
+        if owner:
+            threading.Thread(
+                target=_refresh_quietly, args=(key, flight, family, engine, broken),
+                name="readiness-refresh", daemon=True,
+            ).start()
+        return dict(stale[1]) if stale[1] is not None else None
     if not owner:
         data = flight.result()
         return dict(data) if data is not None else None
+    return _refresh(key, flight, family, engine, broken)
+
+
+def _refresh(key, flight, family, engine, broken):
+    """Run the child for one in-flight slot, store its answer and release the slot."""
     try:
         data = _run_query(family, engine, broken)
         with _CACHE_LOCK:
@@ -82,6 +118,14 @@ def _query(family, engine):
     finally:
         with _CACHE_LOCK:
             _INFLIGHT.pop(key, None)
+
+
+def _refresh_quietly(key, flight, family, engine, broken):
+    """Background refresh: a failure leaves the old answer to expire on its own."""
+    try:
+        _refresh(key, flight, family, engine, broken)
+    except Exception:  # noqa: BLE001 - waiters receive it through the flight
+        pass
 
 
 def _run_query(family, engine, broken):
