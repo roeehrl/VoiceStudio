@@ -66,6 +66,11 @@ export interface Reference {
   seconds: number;
   text: string;
 }
+export interface ReferenceWindow {
+  file: string;
+  start: number;
+  end: number;
+}
 export interface DatasetSummary {
   id: string;
   name: string;
@@ -86,7 +91,11 @@ export interface DatasetFile {
 }
 export interface Dataset extends Omit<DatasetSummary, 'files'> {
   files: DatasetFile[];
-  options: { holdout_files: string[]; verify_text: boolean };
+  options: {
+    holdout_files: string[];
+    verify_text: boolean;
+    reference: ReferenceWindow | null;
+  };
 }
 export interface Clip {
   clip: string;
@@ -269,8 +278,10 @@ export const training = {
     );
   },
   removeFile: (id: string, stem: string) => del(`/training/datasets/${enc(id)}/files/${enc(stem)}`),
-  prepare: (id: string, options: { holdout_files: string[]; verify_text: boolean }) =>
-    post(`/training/datasets/${enc(id)}/prepare`, options),
+  prepare: (
+    id: string,
+    options: { holdout_files: string[]; verify_text: boolean; reference: ReferenceWindow | null },
+  ) => post(`/training/datasets/${enc(id)}/prepare`, options),
   cancelPrepare: (id: string) => post(`/training/datasets/${enc(id)}/cancel`),
   setupTrainer: (id: string) => post(`/training/trainers/${enc(id)}/setup`),
   setupEngine: (id: string) => post(`/training/engines/${enc(id)}/setup`),

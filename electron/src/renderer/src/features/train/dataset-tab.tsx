@@ -4,11 +4,12 @@ import { UploadIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { AudioPreviewButton } from '@/components/audio-preview-button';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { describeError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { isActive, training, useClips, useDataset, useRefresh } from './api';
-import { JobStatus, Panel } from './parts';
+import { JobStatus, Panel, selectClass } from './parts';
 
 const ROLES = ['train', 'holdout', 'val', 'dropped'] as const;
 
@@ -21,6 +22,8 @@ export function DatasetTab({ datasetId }: { datasetId: string }) {
   const [rejected, setRejected] = useState<{ name: string; reason: string }[]>([]);
   const [holdout, setHoldout] = useState<string[] | null>(null);
   const [verify, setVerify] = useState<boolean | null>(null);
+  const [manual, setManual] = useState<boolean | null>(null);
+  const [window, setWindow] = useState<{ file: string; start: string; end: string } | null>(null);
   const [role, setRole] = useState<string>('train');
   const data = dataset.data;
   const busy = isActive(data?.state);
@@ -29,6 +32,19 @@ export function DatasetTab({ datasetId }: { datasetId: string }) {
   if (!data) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>;
   const held = holdout ?? data.stats?.holdout_files ?? data.options.holdout_files ?? [];
   const verifyText = verify ?? data.options.verify_text;
+  // The stretch cloning engines listen to: chosen by hand, or the longest unbroken one.
+  const saved = data.options.reference;
+  const manualRef = (manual ?? Boolean(saved)) && held.length > 0;
+  const form = window ?? {
+    file: saved?.file ?? '',
+    start: saved ? String(saved.start) : '',
+    end: saved ? String(saved.end) : '',
+  };
+  const refFile = held.includes(form.file) ? form.file : (held[0] ?? '');
+  const refStart = Number(form.start);
+  const refEnd = Number(form.end);
+  const refValid = form.start !== '' && form.end !== '' && refStart >= 0 && refEnd - refStart >= 2;
+  const reference = manualRef ? { file: refFile, start: refStart, end: refEnd } : null;
 
   const add = async (files: File[]) => {
     if (!files.length || upload) return;
@@ -155,8 +171,15 @@ export function DatasetTab({ datasetId }: { datasetId: string }) {
             ) : (
               <Button
                 size="sm"
+                disabled={manualRef && !refValid}
                 onClick={() =>
-                  act(training.prepare(datasetId, { holdout_files: held, verify_text: verifyText }))
+                  act(
+                    training.prepare(datasetId, {
+                      holdout_files: held,
+                      verify_text: verifyText,
+                      reference,
+                    }),
+                  )
                 }
               >
                 {t(prepared ? 'training.prepare_again' : 'training.prepare')}
@@ -168,6 +191,52 @@ export function DatasetTab({ datasetId }: { datasetId: string }) {
             <Switch checked={verifyText} disabled={busy} onCheckedChange={setVerify} />
             {t('training.verify_text')}
           </label>
+          {held.length > 0 && (
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-2 text-sm">
+                <Switch checked={manualRef} disabled={busy} onCheckedChange={setManual} />
+                {t('training.reference_manual')}
+              </label>
+              <p className="text-xs text-muted-foreground">{t('training.reference_manual_hint')}</p>
+              {manualRef && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <select
+                    className={selectClass}
+                    aria-label={t('training.reference_clip')}
+                    disabled={busy}
+                    value={refFile}
+                    onChange={(event) => setWindow({ ...form, file: event.target.value })}
+                  >
+                    {data.files
+                      .filter((file) => held.includes(file.stem))
+                      .map((file) => (
+                        <option key={file.stem} value={file.stem}>
+                          {file.name}
+                        </option>
+                      ))}
+                  </select>
+                  {(['start', 'end'] as const).map((edge) => (
+                    <label key={edge} className="flex items-center gap-1.5">
+                      <span className="text-xs text-muted-foreground">
+                        {t(edge === 'start' ? 'training.reference_from' : 'training.reference_to')}
+                      </span>
+                      <Input
+                        type="number"
+                        className="w-24"
+                        min={0}
+                        step="any"
+                        disabled={busy}
+                        value={form[edge]}
+                        onChange={(event) =>
+                          setWindow({ ...form, file: refFile, [edge]: event.target.value })
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <JobStatus state={data.state} />
           {data.stats && !busy && (
             <div className="space-y-1 text-sm">
