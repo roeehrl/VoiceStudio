@@ -3151,6 +3151,10 @@ class MLXAudioBackend(TTSBackend):
         # order exactly so power-users can still pin a model without the UI
         # silently undoing it.
         self._model_id = self.configured_identity()
+        if self._curated_key() == "voxcpm2":
+            # VoxCPM2's decoder emits 48 kHz. Declaring 24 kHz made generate()
+            # resample every take down to half its bandwidth.
+            self._sr = 48000
 
     @classmethod
     def configured_identity(cls) -> str:
@@ -3385,6 +3389,27 @@ class MLXAudioBackend(TTSBackend):
         if ref_audio:
             ref_text = required_reference_transcript(ref_audio, ref_text)
         if ref_audio and ref_text: kwargs["ref_text"] = ref_text
+        if self._curated_key() == "voxcpm2":
+            # mlx-audio's VoxCPM2 swallows unknown names in **kwargs, so the
+            # app's num_step, guidance_scale and ref_text never reached it:
+            # every take ran 10 steps from the bare clip. Map them the way the
+            # PyTorch engine does (engines/voxcpm2_subprocess generation_kwargs).
+            try:
+                steps = int(kw.get("num_step") or 10)
+            except (TypeError, ValueError):
+                steps = 10
+            kwargs["inference_timesteps"] = min(64, max(1, steps))
+            try:
+                kwargs["cfg_value"] = float(kw.get("guidance_scale") or 2.0)
+            except (TypeError, ValueError):
+                kwargs["cfg_value"] = 2.0
+            if ref_audio and ref_text and not instruct:
+                # Reference plus its transcript: the model continues the clip,
+                # which carries the speaker's pace and intonation, not only
+                # the timbre. An instruction selects controllable cloning
+                # instead, as upstream does.
+                kwargs["prompt_audio"] = ref_audio
+                kwargs["prompt_text"] = ref_text
         if language and language.strip() and language.strip().lower() != "auto":
             if self._model_id == self.CURATED_MODELS.get("kokoro"):
                 # Kokoro's vendored pipeline hard-asserts `lang_code` against
