@@ -906,7 +906,10 @@ def get_sys_info():
         gpu_active = gpu_active or gpu_utilization > 0 or vram > 0.01
 
     vm = psutil.virtual_memory()
-    cpu_frequency = psutil.cpu_freq()
+    try:
+        cpu_frequency = psutil.cpu_freq()
+    except Exception:  # psutil raises on some Apple Silicon Macs ("invalid CPU frequency data")
+        cpu_frequency = None
     return {
         "cpu": psutil.cpu_percent(interval=None),
         "cpu_model": _CPU_MODEL,
