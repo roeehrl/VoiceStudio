@@ -1893,6 +1893,7 @@ class NetworkAccessMiddleware:
 #: since a proxy can return JSON too. Value is the version, which is also
 #: useful when a desktop app talks to an older remote backend.
 BACKEND_MARKER_HEADER = "x-omnivoice-backend"
+_ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
 
 class BackendMarkerMiddleware:
@@ -1913,8 +1914,14 @@ class BackendMarkerMiddleware:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
                 headers.setdefault(BACKEND_MARKER_HEADER, _backend_marker_value())
-                if str(scope.get("path", "")).startswith("/api/auth/"):
+                path = str(scope.get("path", ""))
+                if path.startswith("/api/auth/"):
                     headers["cache-control"] = "no-store"
+                elif path.startswith("/assets/") and message.get("status") in (200, 304):
+                    # The web build names these files by their content, so a
+                    # browser never has to ask for the same one twice. Only a
+                    # served file is marked: a miss must stay retryable.
+                    headers.setdefault("cache-control", _ASSET_CACHE_CONTROL)
             await send(message)
 
         return await self.app(scope, receive, send_with_marker)

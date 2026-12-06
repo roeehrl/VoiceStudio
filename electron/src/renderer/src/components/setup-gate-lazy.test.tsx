@@ -30,6 +30,11 @@ vi.mock('@/lib/api/client', () => ({
     ),
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+// These are the desktop app's first-run cases; a browser tab skips the wizard.
+vi.mock('./bridge', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./bridge')>()),
+  isBrowserTab: () => false,
+}));
 import { SetupGate } from './setup-gate';
 
 beforeEach(() => localStorage.clear());

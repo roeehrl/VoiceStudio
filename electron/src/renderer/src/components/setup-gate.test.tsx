@@ -1,7 +1,16 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const mock = vi.hoisted(() => ({ ready: true, preflight: { ok: false }, accountRequired: false }));
+const mock = vi.hoisted(() => ({
+  ready: true,
+  preflight: { ok: false },
+  accountRequired: false,
+  desktop: true,
+}));
+vi.mock('./bridge', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./bridge')>()),
+  isBrowserTab: () => !mock.desktop,
+}));
 vi.mock('@/lib/api/client', () => ({
   apiJson: (path: string) =>
     Promise.resolve(
@@ -59,6 +68,7 @@ afterEach(() => {
   mock.ready = true;
   mock.preflight = { ok: false };
   mock.accountRequired = false;
+  mock.desktop = true;
 });
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -86,6 +96,20 @@ it('bypasses onboarding for a backend with required models present', async () =>
   mount();
   await screen.findByText('Studio');
   expect(screen.queryByText('Preflight')).not.toBeInTheDocument();
+});
+it('lets a new browser straight into a studio whose host is already set up', async () => {
+  mock.desktop = false;
+  mount();
+  await screen.findByText('Studio');
+  expect(screen.queryByText('Preflight')).not.toBeInTheDocument();
+  expect(localStorage.getItem('voicestudio.setup.complete.v1')).toBe('1');
+});
+it('still sets up from a browser when the host has no models yet', async () => {
+  mock.desktop = false;
+  mock.ready = false;
+  mount();
+  await screen.findByText('Preflight');
+  expect(localStorage.getItem('voicestudio.setup.complete.v1')).toBeNull();
 });
 it('requires passing preflight and installed models before completion', async () => {
   mock.ready = false;

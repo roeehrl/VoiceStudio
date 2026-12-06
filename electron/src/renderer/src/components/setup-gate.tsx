@@ -4,7 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { apiJson } from '@/lib/api/client';
 import { brandIcon } from '@/lib/brand';
-import { rememberSetupStarted, setupWasCompleted, setupWasStarted } from '@/lib/setup-progress';
+import {
+  rememberSetupCompleted,
+  rememberSetupStarted,
+  setupWasCompleted,
+  setupWasStarted,
+} from '@/lib/setup-progress';
+import { isBrowserTab } from './bridge';
 import type { SetupStatus } from './setup-wizard';
 
 // Only a first run renders the wizard, so its settings panels load on demand
@@ -24,7 +30,12 @@ export function SetupGate({ children }: { children: ReactNode }) {
   });
   useEffect(() => {
     if (needed !== null || !status.data) return;
-    const completed = setupWasCompleted();
+    // A browser tab visits a studio that runs somewhere else. First-run setup
+    // belongs to that installation, not to each browser that opens it: once
+    // the host has its models, a new browser goes straight in.
+    const hostIsSetUp = isBrowserTab() && status.data.models_ready;
+    if (hostIsSetUp && !setupWasCompleted()) rememberSetupCompleted();
+    const completed = hostIsSetUp || setupWasCompleted();
     if (!setupInProgress && !completed) {
       // This marker belongs to the Electron shell. A populated shared model
       // cache does not prove that this installation has completed permissions,
