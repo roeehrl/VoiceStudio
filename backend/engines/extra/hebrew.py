@@ -14,6 +14,8 @@ HEBREW = re.compile(r"[א-ת]")
 #: (U+05BD) and the prefix separator "|". Only models trained with them want them.
 PHONIKUD_MARKS = re.compile("[ֽ֫|]")
 MODEL_FILE = "phonikud-1.0.int8.onnx"
+# Pinned, so every install vocalizes the same way.
+PHONIKUD_SOURCE = "Phonikud/phonikud-onnx@b806189fe1fc0085b1012b7560ffb5e8ecfd72a2"
 
 _model = None
 

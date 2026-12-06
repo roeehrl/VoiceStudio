@@ -9,9 +9,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from engines.extra import hebrew
 from engines.extra.base import ExtraBackend, Recipe
 from services.voice_training.environment import SetupStep
 
+WEIGHTS = "Yzamari/f5tts-hebrew-v2"
+WEIGHTS_REVISION = "d6f8a458923b9811d55571d628d41a4828168f77"
 _FETCH = str(Path(__file__).resolve().parent / "fetch.py")
 
 
@@ -43,10 +46,10 @@ class F5HebrewRecipe(Recipe):
                       argv=("{uv}", "pip", "install", "--python", py, "f5-tts==1.1.22",
                             "phonikud-onnx==1.0.6")),
             SetupStep("Download the Hebrew vowel model",
-                      argv=(py, _FETCH, "Phonikud/phonikud-onnx", str(home / "phonikud"),
-                            "phonikud-1.0.int8.onnx")),
+                      argv=(py, _FETCH, hebrew.PHONIKUD_SOURCE, str(home / "phonikud"),
+                            hebrew.MODEL_FILE)),
             SetupStep("Download the voice model",
-                      argv=(py, _FETCH, "Yzamari/f5tts-hebrew-v2", str(home / "model"),
+                      argv=(py, _FETCH, f"{WEIGHTS}@{WEIGHTS_REVISION}", str(home / "model"),
                             "model.safetensors", "vocab.txt")),
             SetupStep("Download the vocoder",
                       argv=(py, _FETCH, "charactr/vocos-mel-24khz", "-", "config.yaml", "pytorch_model.bin")),
@@ -54,7 +57,7 @@ class F5HebrewRecipe(Recipe):
                       argv=(py, "-c", "from f5_tts.model import CFM, DiT; "
                                       "from f5_tts.infer.utils_infer import infer_process, load_vocoder; "
                                       "import phonikud_onnx")),
-            self.mark_ready(model="Yzamari/f5tts-hebrew-v2"),
+            self.mark_ready(model=WEIGHTS, revision=WEIGHTS_REVISION),
         ]
 
 

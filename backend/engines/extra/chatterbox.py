@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from engines.extra import hebrew
 from engines.extra.base import ExtraBackend, Recipe
 from services.voice_training.environment import SetupStep
 
@@ -43,8 +44,8 @@ class ChatterboxRecipe(Recipe):
                       argv=("{uv}", "pip", "install", "--python", py, SOURCE,
                             "phonikud-onnx==1.0.6", "setuptools<81")),
             SetupStep("Download the Hebrew vowel model",
-                      argv=(py, _FETCH, "Phonikud/phonikud-onnx", str(home / "phonikud"),
-                            "phonikud-1.0.int8.onnx")),
+                      argv=(py, _FETCH, hebrew.PHONIKUD_SOURCE, str(home / "phonikud"),
+                            hebrew.MODEL_FILE)),
             SetupStep("Download the voice model",
                       argv=(py, _FETCH, "ResembleAI/chatterbox", "-", *MODEL_FILES)),
             SetupStep("Check the installation",
