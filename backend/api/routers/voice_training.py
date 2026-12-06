@@ -285,8 +285,9 @@ class _EvalBody(BaseModel):
 
 
 @router.post("/evaluations")
-def create_evaluation(body: _EvalBody, request: Request):
+async def create_evaluation(body: _EvalBody, request: Request):
     """Create an evaluation and, unless ``start`` is false, begin it."""
+    # async on purpose, here and in start_evaluation: starting the job needs the server's event loop.
     doc = _guard(
         evaluation.create, dataset_id=body.dataset_id, name=body.name, candidates=body.candidates,
         lines=body.lines, line_count=body.line_count, num_step=body.num_step,
@@ -307,7 +308,7 @@ def get_evaluation(eval_id: str):
 
 
 @router.post("/evaluations/{eval_id}/start")
-def start_evaluation(eval_id: str, request: Request):
+async def start_evaluation(eval_id: str, request: Request):
     """Start an evaluation, or continue one: finished takes are kept."""
     return _guard(evaluation.start, eval_id, runtime.Studio(request.app))
 

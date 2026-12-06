@@ -583,6 +583,47 @@ def test_api_dataset_roundtrip(client):
     assert client.get("/training/overview").json()["datasets"] == []
 
 
+def test_api_starts_an_evaluation_from_a_request(client, monkeypatch):
+    """The page's Start comparison button: one POST creates the comparison and runs it."""
+    from services.voice_training import evaluation, runtime, scoring
+
+    dataset_id = _make_dataset(None)
+    _prepare(dataset_id, FakeStudio())
+
+    async def fake_render(cand, text, **_):
+        return _speech_like(4.0, 150.0), SR, 2.0
+
+    monkeypatch.setattr(evaluation, "_render", fake_render)
+    monkeypatch.setattr(scoring.SpeakerScorer, "available", staticmethod(lambda: (False, "no scorer")))
+    monkeypatch.setattr(runtime, "Studio", lambda app: FakeStudio())
+
+    async def go():
+        import httpx
+
+        transport = httpx.ASGITransport(app=client.app, client=("127.0.0.1", 50000))
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as c:
+            made = await c.post("/training/evaluations", json={
+                "dataset_id": dataset_id, "candidates": [{"engine_id": "voxcpm2"}], "line_count": 2})
+            assert made.status_code == 200, made.text
+            eval_id = made.json()["id"]
+            for _ in range(400):
+                if not runtime.is_active(evaluation.job_key(eval_id)):
+                    break
+                await asyncio.sleep(0.05)
+            first = (await c.get(f"/training/evaluations/{eval_id}")).json()
+            again = await c.post(f"/training/evaluations/{eval_id}/start")
+            assert again.status_code == 200, again.text
+            for _ in range(400):
+                if not runtime.is_active(evaluation.job_key(eval_id)):
+                    break
+                await asyncio.sleep(0.05)
+            return first
+
+    done = asyncio.run(go())
+    assert done["state"]["status"] == "done" and len(done["takes"]) == 2
+    assert done["summary"][0]["takes"] == 2
+
+
 def test_api_is_admin_only_from_another_machine(client, monkeypatch):
     from fastapi.testclient import TestClient
 
