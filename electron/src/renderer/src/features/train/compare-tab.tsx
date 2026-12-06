@@ -235,6 +235,12 @@ function Results({ summary, datasetId }: { summary: Evaluation; datasetId: strin
     void work.then(refresh, (cause) => toast.error(describeError(cause)));
   const label = (id: string) => evaluation.candidates.find((c) => c.id === id)?.label ?? id;
   const model = (id: string) => evaluation.candidates.find((c) => c.id === id)?.model ?? null;
+  // Engine names carry a long description in brackets; the model that spoke says more.
+  const short = (id: string) => {
+    const name = label(id).replace(/\s*\([^)]*\)\s*$/, '') || label(id);
+    const spoke = model(id)?.split('/').pop();
+    return spoke ? `${name} · ${spoke}` : name;
+  };
   const scores = [...evaluation.summary].sort((a, b) => (b.voice ?? -1) - (a.voice ?? -1));
   const best = scores[0]?.voice ?? null;
   const real = evaluation.real;
@@ -311,15 +317,12 @@ function Results({ summary, datasetId }: { summary: Evaluation; datasetId: strin
                 <tr key={score.candidate} className="border-t border-border/40">
                   <td
                     className="max-w-[18rem] truncate py-1.5 pr-3"
-                    title={score.error ?? undefined}
+                    title={
+                      score.error ??
+                      [label(score.candidate), model(score.candidate)].filter(Boolean).join(' · ')
+                    }
                   >
-                    {label(score.candidate)}
-                    {model(score.candidate) && (
-                      <span className="text-xs text-muted-foreground">
-                        {' · '}
-                        {model(score.candidate)}
-                      </span>
-                    )}
+                    {short(score.candidate)}
                     {score.failed > 0 && (
                       <span className="text-xs text-destructive">
                         {' · '}
@@ -385,7 +388,9 @@ function Results({ summary, datasetId }: { summary: Evaluation; datasetId: strin
                         src={training.takeUrl(evaluation.id, take.file)}
                         source={`eval:${evaluation.id}:${take.file}`}
                       />
-                      <span className="max-w-[14rem] truncate">{label(take.candidate)}</span>
+                      <span className="max-w-[14rem] truncate" title={label(take.candidate)}>
+                        {short(take.candidate)}
+                      </span>
                       {take.voice != null && (
                         <span className="tabular-nums text-muted-foreground">
                           {take.voice.toFixed(2)}
