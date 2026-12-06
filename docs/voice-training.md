@@ -16,7 +16,9 @@ the MCP server (see [mcp.md](mcp.md)). Every route needs an administrator.
 2. **Prepare.** The studio cuts the recordings into clips of 3 to 14 seconds at natural pauses,
    reads each clip back with speech-to-text, and leaves out clips whose text does not match, that
    are noisy, clipped, or spoken unusually fast or slow. It also picks a reference clip (up to 28
-   seconds of continuous speech).
+   seconds of continuous speech) from a recording kept for testing. **Choose the reference clip
+   myself** sets the recording and the seconds it runs from and to instead; that stretch is then
+   left out of the test sentences.
    Recordings marked **Keep for testing** are never trained on. With three or more files and none
    marked, the first file is kept.
 3. **Train.** Pick a trainer and start. A run is a separate process: it survives a restart of the
