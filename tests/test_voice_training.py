@@ -316,6 +316,35 @@ def test_a_stopped_run_keeps_its_checkpoint_and_continues(lab):
     assert f"[train] step {stopped_at}:" in log and log.count("[train] step 0:") == 1
 
 
+def test_a_continued_run_shows_a_plain_stage_and_times_only_its_own_steps(lab):
+    from services.voice_training import runs, store
+
+    dataset_id = _make_dataset(lab)
+    _prepare(dataset_id, FakeStudio())
+    trainer_id = _fake_trainer(lab, total=100)
+    run = runs.create(dataset_id=dataset_id, trainer_id=trainer_id, name="", params=None)
+    doc = store.read_json(runs._doc_path(run["id"]))
+    doc["state"].update(status="running", pid=os.getpid(), resumed_at=store.now() - 60)
+    store.write_json(runs._doc_path(run["id"]), doc)
+    first_process = "".join(f"[train] step {s}: loss/diff: 0.9, lr: 0.0001\n" for s in range(0, 26, 5))
+    log = runs.base(run["id"]) / "train.log"
+    # Written by an older studio before the first start, then by this one on continuing.
+    log.write_text(f"\n[setup] Run started 1796584089.92\n[setup] Loading\n{first_process}"
+                   "\n[run] Started 2026-12-10 18:09:07\n")
+
+    state = runs.load(run["id"])["progress"]
+    assert state["stage"] == "Starting" and state["eta_seconds"] is None
+
+    with open(log, "a") as fh:
+        fh.write("[setup] Loading\n[train] step 30: loss/diff: 0.9, lr: 0.0001\n")
+    assert runs.load(run["id"])["progress"]["eta_seconds"] is None  # one step is no pace yet
+
+    with open(log, "a") as fh:
+        fh.write("[train] step 40: loss/diff: 0.9, lr: 0.0001\n")
+    eta = runs.load(run["id"])["progress"]["eta_seconds"]
+    assert 330 <= eta <= 390  # 10 steps in a minute, 60 to go: about 6 minutes
+
+
 def test_a_run_needs_a_prepared_dataset(lab):
     from services.voice_training import datasets, runs
 

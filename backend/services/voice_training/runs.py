@@ -14,6 +14,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -26,6 +27,10 @@ _procs: dict[str, subprocess.Popen] = {}
 _watchers: dict[str, asyncio.Task] = {}
 _stop_asked: dict[str, float] = {}
 _log_cache: dict[str, dict] = {}
+# Written to train.log each time a run's process starts. Older logs carry the
+# second form, followed by a raw timestamp.
+_START_MARK = "[run] Started"
+_START_MARKS = (_START_MARK, "[setup] Run started")
 
 
 def base(run_id: str) -> Path:
@@ -161,7 +166,7 @@ async def start(run_id: str, *, free_memory: bool = True) -> dict:
             runtime.logger.warning("could not unload models before training", exc_info=True)
     env = {**os.environ, **launch.env, "PYTHONUNBUFFERED": "1"}
     log = open(folder / "train.log", "ab")  # noqa: SIM115 - handed to the child
-    log.write(f"\n[setup] Run started {store.now()}\n".encode())
+    log.write(f"\n{_START_MARK} {time.strftime('%Y-%m-%d %H:%M:%S')}\n".encode())
     log.flush()
     try:
         proc = subprocess.Popen(  # noqa: S603 - argv is built by the trainer, not by a caller
@@ -299,14 +304,14 @@ def _read_log(run_id: str, trainer) -> dict:
     path = base(run_id) / "train.log"
     cache = _log_cache.setdefault(run_id, {
         "offset": 0, "rest": "", "step": 0, "stage": "", "losses": [], "val_losses": [],
-        "last_loss": None, "last_val_loss": None, "first_step_at": None,
+        "last_loss": None, "last_val_loss": None, "first_step": None,
     })
     try:
         size = path.stat().st_size
     except OSError:
         return cache
     if size < cache["offset"]:
-        cache.update(offset=0, rest="", losses=[], val_losses=[], step=0)
+        cache.update(offset=0, rest="", losses=[], val_losses=[], step=0, first_step=None)
     if size == cache["offset"] or trainer is None:
         return cache
     with open(path, "rb") as fh:
@@ -319,6 +324,9 @@ def _read_log(run_id: str, trainer) -> dict:
     for line in lines:
         if len(line) > 600:
             continue
+        if line.startswith(_START_MARKS):
+            cache.update(stage="Starting", first_step=None)
+            continue
         found = trainer.read_progress(line)
         if not found:
             continue
@@ -329,6 +337,8 @@ def _read_log(run_id: str, trainer) -> dict:
             cache["last_loss"] = round(found["loss"], 5)
             cache["step"] = max(cache["step"], found["step"])
             cache["stage"] = "Training"
+            if cache["first_step"] is None:
+                cache["first_step"] = found["step"]
         if "val_loss" in found:
             cache["val_losses"].append([found["step"], round(found["val_loss"], 5)])
             cache["last_val_loss"] = round(found["val_loss"], 5)
@@ -339,10 +349,10 @@ def _eta(doc: dict, progress: dict) -> Optional[int]:
     state = doc["state"]
     total = (doc.get("plan") or {}).get("total_steps") or 0
     step = progress["step"]
-    if state.get("status") != "running" or not total or step < 5 or not state.get("resumed_at"):
+    first = progress.get("first_step")  # first step this process logged
+    if state.get("status") != "running" or not total or first is None or not state.get("resumed_at"):
         return None
-    first = next((s for s, _ in progress["losses"] if s > 0), None)
-    done_here = step - (first or 0)
+    done_here = step - first
     if done_here < 5:
         return None
     # Rough: time since this process began, including model loading.
